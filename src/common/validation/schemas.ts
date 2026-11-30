@@ -1,0 +1,59 @@
+import { DateTime, IANAZone } from 'luxon';
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from '../auth/password';
+import { z } from './zod';
+
+/** Reusable field schemas shared by all modules. */
+
+export const uuidSchema = z.string().uuid();
+
+/** `/:id`-style params: `idParams('siteId')` → `{ siteId: uuid }`. */
+export function idParams<const K extends string>(...names: [K, ...K[]]) {
+  const shape = Object.fromEntries(names.map((name) => [name, uuidSchema])) as Record<K, typeof uuidSchema>;
+  return z.object(shape);
+}
+
+export const emailSchema = z
+  .string()
+  .trim()
+  .max(254)
+  .email()
+  .transform((value) => value.toLowerCase())
+  .openapi({ type: 'string', format: 'email', example: 'person@example.com' });
+
+export const passwordSchema = z
+  .string()
+  .min(PASSWORD_MIN_LENGTH, `Password must be at least ${PASSWORD_MIN_LENGTH} characters`)
+  .max(PASSWORD_MAX_LENGTH, `Password must be at most ${PASSWORD_MAX_LENGTH} characters`)
+  .openapi({ format: 'password', example: 'correct-horse-battery' });
+
+/** IANA time zone, e.g. "Asia/Kolkata". */
+export const timezoneSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .refine((value) => IANAZone.isValidZone(value), 'Must be a valid IANA time zone')
+  .openapi({ example: 'Asia/Kolkata' });
+
+/** Calendar date `YYYY-MM-DD`. */
+export const isoDateSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be a date in YYYY-MM-DD format')
+  .refine((value) => DateTime.fromISO(value, { zone: 'utc' }).isValid, 'Must be a valid calendar date')
+  .openapi({ format: 'date', example: '2026-11-30' });
+
+/** Local wall-clock time `HH:mm`. */
+export const localTimeSchema = z
+  .string()
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Must be a time in HH:mm format')
+  .openapi({ example: '09:00' });
+
+/** ISO 8601 timestamp with offset, parsed to a Date. */
+export const isoDateTimeSchema = z
+  .string()
+  .datetime({ offset: true })
+  .transform((value) => new Date(value))
+  .openapi({ type: 'string', format: 'date-time', example: '2026-11-30T08:30:00.000Z' });
+
+/** Response-side timestamp (ISO 8601 UTC string). */
+export const timestampSchema = z.string().datetime().openapi({ example: '2026-11-30T08:30:00.000Z' });
