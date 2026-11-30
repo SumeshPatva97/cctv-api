@@ -1,11 +1,6 @@
 import { authenticator } from 'otplib';
 import { audit } from '../../common/audit/audit';
-import {
-  authenticateSession,
-  buildAuthContext,
-  loadUserForAuth,
-  type AuthContext,
-} from '../../common/auth/authenticate';
+import { authenticateSession, type AuthContext } from '../../common/auth/authenticate';
 import { hashPassword, verifyDummyPassword, verifyPassword } from '../../common/auth/password';
 import {
   createSession,
@@ -99,7 +94,8 @@ function lockRemainingSeconds(user: { lockedUntil: Date | null }): number {
  * failure locks the account. Always throws.
  */
 async function registerFailure(user: AccountRow, reason: string): Promise<never> {
-  // A lock that already ran out must not count old failures against the user.
+  // The counter is reset when an account is locked (and on every successful login), so failures
+  // from before an expired lock never count against the user again.
   const failures = await repository.incrementFailedLogins(user.id);
   const context = { organizationId: user.organizationId, actorUserId: user.id };
 
@@ -421,11 +417,4 @@ export async function mfaDisable(auth: AuthContext, body: MfaDisableBody): Promi
     await tx.user.update({ where: { id: user.id }, data: { mfaEnabled: false, mfaSecretEncrypted: null } });
     await audit.record(tx, { action: 'auth.mfa_disabled', entityType: 'user', entityId: user.id });
   });
-}
-
-/** Fresh auth context for an existing one (after a mutation changed the user). */
-export async function reloadAuth(auth: AuthContext): Promise<AuthContext> {
-  const user = await loadUserForAuth(prisma, auth.user.id);
-  if (!user) throw new UnauthenticatedError();
-  return buildAuthContext(user, auth.principal.sessionId);
 }
