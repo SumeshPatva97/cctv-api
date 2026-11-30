@@ -1,0 +1,10 @@
+node_modules
+dist
+coverage
+package-lock.json
+openapi/openapi.yaml
+prisma/migrations
+docker/mediamtx
+scripts/streaming
+docs/STREAMING.md
+docs/API-CONTRACT.md
