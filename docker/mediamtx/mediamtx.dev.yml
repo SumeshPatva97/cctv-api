@@ -1,0 +1,80 @@
+###############################################################################
+# CCTV CRM - media gateway, LOCAL DEVELOPMENT (MediaMTX v1.21.4)
+#
+# Same design as mediamtx.yml (read that file for the explanation of every setting);
+# the only differences are:
+#   * everything listens on loopback only (no Windows Firewall prompt, nothing on the LAN),
+#   * the allowed web origin is the Vite dev server,
+#   * the auth hook points at the API on this machine with a throw-away dev secret,
+#   * plain (non-JSON) logs.
+#
+# Start:  scripts\streaming\start-gateway.ps1
+#         (-AuthHookUrl ... to point the hook at the stub server instead of the API)
+# Any value can be overridden without editing this file: MTX_<PARAMETER IN UPPERCASE>,
+# e.g. MTX_LOGLEVEL=debug, MTX_WEBRTCADDRESS=:8889 (MediaMTX does not expand ${VAR} here).
+#
+# NOTE: camera paths added through the Control API exist in memory only. They are lost
+# when the gateway restarts AND when this file is edited while it runs (MediaMTX
+# hot-reloads the file and rebuilds its path list from it - observed). After either,
+# the API has to provision them again.
+###############################################################################
+
+logLevel: info
+logDestinations: [stdout]
+logStructured: false
+
+readTimeout: 10s
+writeTimeout: 10s
+
+# --- Authorization: the API decides everything -------------------------------
+# MediaMTX authenticates itself to the hook with HTTP Basic (user "mediamtx", password =
+# shared secret, taken from the URL userinfo). Dev secret only - not a real secret.
+authMethod: http
+authHTTPAddress: http://mediamtx:dev-hook-secret@127.0.0.1:4000/internal/mediamtx/auth
+authHTTPExclude: []
+authInternalUsers: []
+
+# --- Control API: loopback only -----------------------------------------------
+# Calls are authorized through the hook as well (action "api"): the API calls it with
+# Basic credentials MEDIAMTX_CONTROL_USER / MEDIAMTX_CONTROL_PASS and must accept exactly
+# those in its hook handler.
+api: true
+apiAddress: 127.0.0.1:9997
+
+metrics: false
+pprof: false
+playback: false
+
+# --- No ingest / legacy listeners ----------------------------------------------
+rtsp: false
+rtmp: false
+hls: false
+srt: false
+moq: false
+
+# --- WebRTC / WHEP -------------------------------------------------------------
+webrtc: true
+webrtcAddress: 127.0.0.1:8889
+webrtcEncryption: false
+webrtcAllowOrigins: ["http://localhost:5173"]
+webrtcTrustedProxies: []
+# ICE on loopback only; UDP and TCP on the same port number.
+webrtcLocalUDPAddress: 127.0.0.1:8189
+webrtcLocalTCPAddress: 127.0.0.1:8189
+webrtcIPsFromInterfaces: false
+webrtcAdditionalHosts: ["127.0.0.1"]
+webrtcICEServers2: []
+webrtcHandshakeTimeout: 10s
+
+# --- Defaults for camera paths added by the API --------------------------------
+pathDefaults:
+  source: publisher
+  sourceOnDemand: true
+  sourceOnDemandStartTimeout: 10s
+  sourceOnDemandCloseAfter: 10s
+  rtspTransport: tcp
+  maxReaders: 0
+  record: false
+  overridePublisher: false
+
+paths: {}

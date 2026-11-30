@@ -1,0 +1,92 @@
+###############################################################################
+# MediaMTX v1.21.4 - FAKE CAMERA for local development and CI.
+#
+# A second MediaMTX instance that behaves like an IP camera / NVR:
+#   * RTSP server on 127.0.0.1:8554 (TCP interleaved only),
+#   * username + password REQUIRED to read (like a real camera),
+#   * fed by ffmpeg test patterns (see scripts/streaming/start-fake-camera.ps1):
+#       rtsp://camuser:campass-dev@127.0.0.1:8554/h264        H.264 constrained baseline, no B-frames, no audio
+#       rtsp://camuser:campass-dev@127.0.0.1:8554/h265        H.265 (HEVC) main, no audio
+#       rtsp://camuser:campass-dev@127.0.0.1:8554/vp8         VP8, no audio
+#       rtsp://camuser:campass-dev@127.0.0.1:8554/h264-audio  H.264 + G.711 A-law audio (typical camera audio)
+#       rtsp://camuser:campass-dev@127.0.0.1:8554/nosignal    exists but has no video -> RTSP 404
+#
+# The credentials below are throw-away development values. They are NOT secrets
+# and must never be reused for a real device.
+#
+# Run:  mediamtx.exe fake-camera.yml
+###############################################################################
+
+logLevel: info
+logDestinations: [stdout]
+
+# --- Authentication: internal users, like a camera's local accounts ----------
+authMethod: internal
+authInternalUsers:
+  # ffmpeg publishers (the "sensor"): loopback only.
+  - user: publisher
+    pass: publisher-dev
+    ips: ["127.0.0.1", "::1"]
+    permissions:
+      - action: publish
+  # The account the gateway uses to pull the stream (what an operator would
+  # type into the "add camera" form).
+  - user: camuser
+    pass: campass-dev
+    ips: []
+    permissions:
+      - action: read
+  # Same, with a password containing characters that MUST be percent-encoded in an RTSP URL
+  # (regression fixture for the API's URL builder; '@' and '#' break an unencoded URL):
+  #   rtsp://camuser2:p%40ss%23w%26rd%3D1%2Bx@127.0.0.1:8554/h264
+  # (MediaMTX's own user database only accepts A-Z a-z 0-9 and !$()*+.;<=>[]^_-,@#& in
+  #  credentials, so ':' '/' '?' '%' cannot be part of this fixture.)
+  - user: camuser2
+    pass: "p@ss#w&rd=1+x"
+    ips: []
+    permissions:
+      - action: read
+  # Control API of the fake camera (used by the scripts to check that the
+  # ffmpeg publishers are up): loopback only, no password.
+  - user: any
+    pass:
+    ips: ["127.0.0.1", "::1"]
+    permissions:
+      - action: api
+
+# --- Control API of the fake camera (NOT the gateway's 9997) -----------------
+api: true
+apiAddress: 127.0.0.1:9996
+
+metrics: false
+pprof: false
+playback: false
+
+# --- RTSP server: the only listener a camera needs ---------------------------
+rtsp: true
+rtspTransports: [tcp]
+rtspEncryption: "no"
+rtspAddress: 127.0.0.1:8554
+# Real cameras mostly use digest; MediaMTX (as the gateway/client) handles both.
+rtspAuthMethods: [basic, digest]
+
+rtmp: false
+hls: false
+webrtc: false
+srt: false
+moq: false
+
+pathDefaults:
+  source: publisher
+  record: false
+
+# Only these paths exist. Any other RTSP path is answered like a camera
+# answers an unknown channel (see docs/STREAMING.md, failure table).
+paths:
+  h264:
+  h265:
+  vp8:
+  h264-audio:
+  # Configured but never published: RTSP DESCRIBE answers 404 Not Found, like a camera
+  # channel that exists but has no video signal.
+  nosignal:

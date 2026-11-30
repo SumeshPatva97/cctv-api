@@ -324,9 +324,23 @@ type StreamSession = { sessionId: string; cameraId: string; protocol: "WHEP"; wh
 | POST | `/cameras/:cameraId/stream-session` | `cameras:view_live` (scope) | rate-limited → 201 `StreamSession`. Audited (`camera.stream_started`). Camera `DISABLED` → 409; gateway down → 503 |
 | DELETE | `/stream-sessions/:sessionId` | owner, or `cameras:manage` | → 204; kicks the viewer at the gateway |
 
-Playback (browser ↔ MediaMTX directly, never through the API): WHEP — `POST {whepUrl}` with `Content-Type: application/sdp`, `Authorization: Bearer {token}` and the SDP offer; answer is the response body; `DELETE` the returned `Location` to stop. The token is single-camera, expires at `expiresAt` (default 300 s), and is validated by the gateway against the API on connect; expired/revoked sessions are kicked by the API. The client must request a new stream session to keep watching (renew ~30 s before expiry) and must show distinct states: loading, live, offline, permission denied, unsupported codec, session expired.
+Playback (browser ↔ MediaMTX directly, never through the API): WHEP — `POST {whepUrl}` with `Content-Type: application/sdp`, `Authorization: Bearer {token}` and an SDP offer containing **one recvonly video transceiver and no audio**; the answer is the response body; `DELETE` the returned `Location` (relative to the gateway origin; no `Authorization` needed) to stop. See `docs/STREAMING.md` for the verified reference client.
 
-Target validation (SSRF): `host` must resolve only to addresses inside `CAMERA_ALLOWED_CIDRS` (server config); loopback, link-local, metadata and unlisted ranges are rejected with `422` / `TARGET_NOT_ALLOWED`. Audio is always disabled. Nothing is recorded.
+- The token is opaque (base64url, never contains `:`), single-camera, and expires at `expiresAt` (default 300 s). The gateway validates it against the API on every WHEP POST; the API answers with the expiry time and **the gateway itself closes the viewer at `expiresAt`**. Revocation (explicit delete, camera disabled/deleted, user disabled, role or assignment change) is enforced by the API kicking the viewer at the gateway and emitting `stream.session_revoked`.
+- To keep watching, the client requests a new stream session ~30 s before expiry and switches to it make-before-break (start the new peer connection, swap the video when it has frames, then close the old one).
+- The gateway answers every denied WHEP POST with the same `401` (expired, revoked, wrong camera, unknown token are indistinguishable by design); the client distinguishes them using `expiresAt` and the `stream.session_revoked` event. Other gateway answers: `400` with "codecs not supported by client" → unsupported codec; `400`/`404` path not configured or source timed out (can take ~10 s) → offline.
+- When a viewer is kicked or the camera drops, the browser only sees frames stop and `connectionState` go `disconnected` after ~5–7 s (never `closed`), so the player must also watch for stalled frames.
+- Required UI states: loading, live, offline, permission denied, unsupported codec, session expired.
+- `iceServers` may be an empty array.
+- `test-connection` can take up to ~15 s (gateway dial timeout is 10 s); clients must allow a 20 s timeout for that call. Supported video codecs for the first release are H.264 and VP8; anything else (including H.265, which only some browsers decode) is reported as `UNSUPPORTED_CODEC`. A camera that also sends an audio track is reported in `message` as a warning.
+
+Input validation: `host` is a hostname or IP literal (no scheme, credentials, path or whitespace); `port` 1–65535; `rtspPath` starts with `/`, max 512 chars, no whitespace/control characters; `username`/`password` max 128 chars. The API builds and percent-encodes the RTSP URL itself; the URL is never logged or returned.
+
+Target validation (SSRF): `host` must resolve only to addresses inside `CAMERA_ALLOWED_CIDRS` (server config); loopback, link-local, metadata and unlisted ranges are rejected with `422` / `TARGET_NOT_ALLOWED`. Resolution is re-checked whenever the gateway path is (re)provisioned.
+
+Audio: the web client never requests audio, and cameras must have audio disabled at the device (the pinned gateway version cannot strip audio per path). Nothing is recorded.
+
+Internal (not under `/api/v1`, not reachable through the public reverse proxy): `POST /internal/mediamtx/auth` — called by the gateway with HTTP Basic `mediamtx:<MEDIAMTX_AUTH_SHARED_SECRET>`; no cookies/CSRF. Body is the MediaMTX auth payload (`ip, user, password, token, action, path, protocol, id, query`). Answers `200 { "expireAt": "<RFC 3339>" }` to allow a `read` over `webrtc` for a valid, unexpired, unrevoked token on exactly that path, `200` for the API's own Control-API calls, and `401` with an empty body for everything else.
 
 `POST /mobile-devices/register` is **deferred** (not part of the first release).
 
@@ -345,6 +359,20 @@ Target validation (SSRF): `host` must resolve only to addresses inside `CAMERA_A
 | `stream.session_revoked` | `{ sessionId, cameraId, reason }` | the session's user |
 
 No credentials, RTSP URLs, video or personal data beyond the above are ever sent.
+
+## 9a. Clarifications added during implementation (no response shape changed)
+
+- **Privilege ceiling** (`403 FORBIDDEN`): a caller can only grant, revoke or put into a role permissions they themselves hold organization-wide, and can only manage users whose permissions are within their own. (Otherwise an ADMIN could grant itself SUPER_ADMIN.)
+- `reset-password` / `reset-mfa` on yourself → `409 CONFLICT` (use the account security flow).
+- IDs inside a request body (role, site, employee, department, shift, user…) that are unknown or belong to another tenant → `422 UNPROCESSABLE` with `details[].path`. IDs in the URL path → `404`.
+- Wrong current password or TOTP code on `change-password` / `mfa/enable` / `mfa/disable` → `401 INVALID_CREDENTIALS` (the session stays valid; do not redirect to login for this code). Wrong MFA codes at login count toward lockout.
+- Disabled user: login → `401 INVALID_CREDENTIALS`; an existing session → `401 SESSION_REVOKED`. Suspended organization: login → `403 FORBIDDEN`.
+- Request bodies are strict: unknown properties, malformed or oversized JSON → `400 VALIDATION_ERROR`.
+- `GET /sites` for a site-limited caller returns only their sites.
+- Date filters (`from`/`to`) accept `YYYY-MM-DD` (interpreted in the organization timezone, inclusive) or an ISO datetime.
+- Sessions slide for 7 days of inactivity with a 30-day absolute cap.
+- Socket.IO `connect_error` message can be `UNAUTHENTICATED`, `SESSION_REVOKED`, `PASSWORD_CHANGE_REQUIRED` or `MFA_ENROLLMENT_REQUIRED`.
+- `/health/ready`: `redis` may be `"error"` (still 200); the 503 body is `{ status: "unavailable", checks }`.
 
 ## 10. Health
 

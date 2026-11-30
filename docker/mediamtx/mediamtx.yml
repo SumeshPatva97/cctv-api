@@ -1,0 +1,180 @@
+###############################################################################
+# CCTV CRM - media gateway configuration (PRODUCTION-SHAPED)
+# MediaMTX v1.21.4  (pin: bluenviron/mediamtx:1.21.4 - never ":latest")
+#
+# Role of this instance
+#   camera / NVR  --RTSP over TCP (private network)-->  MediaMTX  --WebRTC (WHEP)-->  browser
+#   * MediaMTX is an RTSP *client* towards cameras. It has NO RTSP/RTMP/HLS/SRT/MoQ listener.
+#   * Browsers can only do one thing: WHEP read, and only with a short-lived stream token
+#     that the API validates through the HTTP auth hook below.
+#   * Camera paths are NOT listed in this file. The API adds / replaces / deletes them at
+#     runtime through the Control API (they contain camera credentials and must not live
+#     in a file or an image layer). Runtime paths are kept IN MEMORY ONLY: after a restart
+#     (or after this file is edited - MediaMTX hot-reloads it) the gateway knows no camera
+#     until the API re-provisions them. See docs/STREAMING.md "Path lifecycle".
+#   * Nothing is recorded. Audio: see the note at "pathDefaults".
+#
+# Configuration through the environment (verified on v1.21.4)
+#   MediaMTX does NOT expand ${VAR} inside this file. Instead EVERY parameter can be
+#   overridden with an environment variable named MTX_<PARAMETER NAME IN UPPERCASE>:
+#       MTX_AUTHHTTPADDRESS=http://mediamtx:<secret>@api:4000/internal/mediamtx/auth
+#       MTX_WEBRTCADDITIONALHOSTS=stream.example.com,203.0.113.10      (lists: comma separated)
+#       MTX_WEBRTCALLOWORIGINS=https://app.example.com
+#       MTX_APIADDRESS=:9997
+#       MTX_LOGLEVEL=warn
+#   Secrets and deployment-specific addresses are therefore set ONLY through MTX_* variables
+#   (compose `environment:` / secret store). The values in this file are safe placeholders.
+#   Required overrides in every real deployment are marked  [SET VIA ENV].
+#
+# Validate before deploying (with the same MTX_* variables set):
+#   mediamtx --validate-conf=/path/to/mediamtx.yml
+###############################################################################
+
+###############################################
+# Logging
+# "info" never prints camera credentials or viewer tokens (verified, also at "debug":
+# RTSP Authorization headers are printed as "<redacted>"). It DOES print camera host:port in
+# source error lines (e.g. "dial tcp 10.0.5.20:554: i/o timeout"), and "debug" prints the
+# RTSP URL without credentials - so treat gateway logs as internal and never run "debug"
+# in production.
+logLevel: info
+logDestinations: [stdout]
+# JSON lines for the log collector.
+logStructured: true
+
+# MediaMTX defaults. Observed with these values: an unanswered auth-hook call and an RTSP
+# connect to a silent host are each abandoned after 10 s (which parameter governs each was
+# not isolated).
+readTimeout: 10s
+writeTimeout: 10s
+
+###############################################
+# Authentication: every action is authorized by the API
+#
+# For EVERY request (WHEP read, publish attempt, Control API call...) MediaMTX sends
+#   POST <authHTTPAddress>   {"ip","user","password","token","action","path","protocol","id","query","userAgent"}
+# 2xx = allow (optional body {"expireAt":"<RFC3339>"} makes MediaMTX close the session by
+# itself at that instant), anything else = deny. Decision rules: docs/STREAMING.md.
+#
+# How MediaMTX authenticates ITSELF to the hook: put credentials in the URL userinfo. The
+# hook then receives "Authorization: Basic base64(mediamtx:<secret>)", and MediaMTX redacts
+# the password both in its logs ("http://mediamtx:***@...") and in the Control API
+# (GET /v3/config/global/get). Do NOT use "...?secret=<secret>": on a hook timeout MediaMTX
+# logs the full URL including the query string (observed).
+authMethod: http
+# [SET VIA ENV] MTX_AUTHHTTPADDRESS
+authHTTPAddress: http://mediamtx:CHANGE_ME@127.0.0.1:4000/internal/mediamtx/auth
+# Nothing is excluded: Control API ("api"), "metrics" and "pprof" actions are authorized
+# by the hook too (the API only accepts them from the gateway's own network with the
+# control credentials). Excluding "api" here would make the Control API unauthenticated
+# for anyone who can reach its port (verified).
+authHTTPExclude: []
+# Defence in depth: if authMethod is ever switched back to "internal" by mistake, there is
+# no user at all (MediaMTX's default would be "anyone may publish and read").
+authInternalUsers: []
+
+###############################################
+# Control API - PRIVATE. Never publish this port.
+# It can add/delete camera paths (i.e. receives camera credentials) and kick viewers.
+# Same host as the API: keep 127.0.0.1. Docker/Kubernetes: MTX_APIADDRESS=:9997 on the
+# private network between the API and the gateway only, no port mapping, no ingress.
+api: true
+apiAddress: 127.0.0.1:9997
+apiEncryption: false
+apiAllowOrigins: []
+apiTrustedProxies: []
+
+# Not needed. If metrics are enabled later, bind them to the private network as well;
+# they are authorized through the same hook (action "metrics").
+metrics: false
+pprof: false
+# Playback server = download of recordings. There are no recordings.
+playback: false
+
+###############################################
+# Listeners that must stay OFF. Cameras are pulled (MediaMTX is the RTSP client), so no
+# ingest listener is required, and browsers only use WebRTC.
+rtsp: false
+rtmp: false
+hls: false
+srt: false
+# MoQ is enabled by default in v1.21 - keep it off explicitly.
+moq: false
+
+###############################################
+# WebRTC / WHEP - the only thing browsers talk to
+webrtc: true
+# HTTP signalling (WHEP). Terminate TLS in the reverse proxy in front of this port
+# (https://stream.example.com -> http://gateway:8889) and do not expose 8889 directly.
+webrtcAddress: :8889
+webrtcEncryption: false
+# CORS: exactly the origin(s) of the admin panel. Never "*".
+# The WHEP request carries an Authorization header, so browsers send a preflight; MediaMTX
+# answers it without calling the hook and only echoes allowed origins (verified).
+# [SET VIA ENV] MTX_WEBRTCALLOWORIGINS
+webrtcAllowOrigins: ["https://app.example.com"]
+# IP/CIDR of the reverse proxy, so that the "ip" field given to the auth hook is the real
+# client address taken from X-Forwarded-For (not verified in the lab - see STREAMING.md).
+# [SET VIA ENV] MTX_WEBRTCTRUSTEDPROXIES
+webrtcTrustedProxies: []
+
+# --- ICE: how media reaches the browser --------------------------------------
+# One fixed UDP port for all viewers (ICE UDP mux). Open/forward 8189/udp to this host.
+webrtcLocalUDPAddress: :8189
+# TCP fallback on the same port number for networks that block UDP (ICE-TCP, verified
+# locally). Open/forward 8189/tcp as well. Media over TCP adds latency under congestion.
+webrtcLocalTCPAddress: :8189
+# Do not advertise every interface address of the host/container (internal IPs would be
+# visible to viewers in the SDP answer). Advertise only what clients can actually reach:
+webrtcIPsFromInterfaces: false
+# Public IP(s) and/or DNS name(s) of this gateway as seen by browsers. Without at least one
+# reachable entry here no viewer can connect.
+# Deliberately EMPTY in this file: with webrtcIPsFromInterfaces=false MediaMTX refuses to
+# start ("at least one between 'webrtcIPsFromInterfaces' or 'webrtcAdditionalHosts' must be
+# filled") until the deployment provides the real value - fail fast instead of a gateway
+# that accepts WHEP but can never deliver media. `--validate-conf` honours MTX_* too.
+# [SET VIA ENV] MTX_WEBRTCADDITIONALHOSTS=stream.example.com,203.0.113.10
+webrtcAdditionalHosts: []
+# STUN/TURN used by MediaMTX itself. Normally empty: with a reachable 8189 (UDP or TCP)
+# neither is needed. Browsers get their ICE servers from the API (StreamSession.iceServers).
+# Add a TURN server only if viewers sit behind firewalls that block 8189 entirely.
+webrtcICEServers2: []
+webrtcSTUNGatherTimeout: 5s
+# A viewer that got an SDP answer but never completes ICE/DTLS is dropped after this time.
+webrtcHandshakeTimeout: 10s
+webrtcTrackGatherTimeout: 2s
+
+###############################################
+# Defaults for every camera path the API creates through the Control API
+pathDefaults:
+  # The API always sends an explicit "source": "rtsp://<user>:<pass>@<host>:<port>/<path>".
+  source: publisher
+  # Connect to a camera only while somebody is watching; disconnect 10 s after the last
+  # viewer left. (A path with no viewer therefore reports state "idle" - the API uses a
+  # temporary probe path for health checks, see STREAMING.md.)
+  sourceOnDemand: true
+  # A viewer waits at most this long for the camera; then WHEP answers
+  # 400 {"error":"source of path '<name>' has timed out"} -> UI state "offline".
+  sourceOnDemandStartTimeout: 10s
+  sourceOnDemandCloseAfter: 10s
+  # RTSP over TCP (interleaved): works through NAT/VPN/firewalls and never loses packets
+  # silently. Per-camera override possible ("udp") through the Control API.
+  rtspTransport: tcp
+  # 0 = unlimited viewers per camera. Set a number to cap concurrent viewers per path.
+  maxReaders: 0
+  # No recording, ever (privacy baseline). Playback server is disabled above as well.
+  record: false
+  # Never let a second source take over a path.
+  overridePublisher: false
+  # AUDIO: v1.21.4 has no option to drop audio tracks of a source. MediaMTX forwards the
+  # camera's audio track (e.g. G.711) to a WebRTC client IF AND ONLY IF the client's SDP
+  # offer contains an audio m-line (verified). Our web client offers video only, so nothing
+  # is sent to it - but a modified client holding a valid token could ask for audio.
+  # Hard guarantee = disable audio on the camera's stream profile (or re-mux without audio
+  # in front of the gateway). See STREAMING.md "Audio".
+
+###############################################
+# No static paths. Cameras are added by the API at runtime:
+#   POST /v3/config/paths/replace/cam_<32 hex>   (allowed characters in a path name:
+#   alphanumeric, underscore, dot, minus, slash)
+paths: {}
