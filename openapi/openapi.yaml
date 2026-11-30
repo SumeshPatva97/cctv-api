@@ -1,0 +1,2789 @@
+# GENERATED FILE — do not edit. Run `npm run openapi:generate`.
+openapi: 3.0.3
+info:
+  title: CCTV CRM API
+  version: 1.0.0
+  description: |-
+    CCTV operations + workforce attendance CRM. Generated from the Zod schemas of each module — do not edit by hand; run `npm run openapi:generate`.
+
+    Envelopes: single resource `{ data }`, list `{ data, meta }`, error `{ error: { code, message, requestId, details } }`. Browser sessions use cookies (`cctv_at`, `cctv_rt`, `cctv_csrf`); every POST/PUT/PATCH/DELETE under /api/v1 must send `X-CSRF-Token` equal to the `cctv_csrf` cookie.
+servers:
+  - url: http://localhost:4000
+    description: Local development
+components:
+  securitySchemes:
+    accessCookie:
+      type: apiKey
+      in: cookie
+      name: cctv_at
+      description: HttpOnly access JWT cookie (15 min) set by /auth/login and /auth/refresh
+    refreshCookie:
+      type: apiKey
+      in: cookie
+      name: cctv_rt
+      description: HttpOnly opaque refresh token cookie (7 days, Path=/api/v1/auth), rotated on every refresh
+  schemas:
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              enum:
+                - VALIDATION_ERROR
+                - IDEMPOTENCY_KEY_REQUIRED
+                - UNAUTHENTICATED
+                - INVALID_CREDENTIALS
+                - SESSION_REVOKED
+                - FORBIDDEN
+                - CSRF_FAILED
+                - MFA_ENROLLMENT_REQUIRED
+                - PASSWORD_CHANGE_REQUIRED
+                - NOT_FOUND
+                - CONFLICT
+                - INVALID_STATE_TRANSITION
+                - IDEMPOTENCY_KEY_REUSED
+                - IDEMPOTENCY_IN_PROGRESS
+                - UNPROCESSABLE
+                - ACCOUNT_LOCKED
+                - RATE_LIMITED
+                - INTERNAL_ERROR
+                - NOT_IMPLEMENTED
+                - STREAMING_UNAVAILABLE
+            message:
+              type: string
+            requestId:
+              type: string
+              example: req_5f2b6c0e9a1d4c3b8e7f6a5d
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  path:
+                    type: string
+                  message:
+                    type: string
+          required:
+            - code
+            - message
+            - requestId
+            - details
+      required:
+        - error
+    PaginationMeta:
+      type: object
+      properties:
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+        totalPages:
+          type: integer
+      required:
+        - page
+        - pageSize
+        - total
+        - totalPages
+    HealthLive:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+      required:
+        - status
+    HealthReady:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+            - unavailable
+        checks:
+          type: object
+          properties:
+            database:
+              type: string
+              enum:
+                - ok
+                - error
+            redis:
+              type: string
+              enum:
+                - ok
+                - error
+                - disabled
+            streaming:
+              type: string
+              enum:
+                - ok
+                - degraded
+                - disabled
+          required:
+            - database
+            - redis
+            - streaming
+      required:
+        - status
+        - checks
+    CsrfToken:
+      type: object
+      properties:
+        csrfToken:
+          type: string
+      required:
+        - csrfToken
+    Me:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        fullName:
+          type: string
+        organization:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            timezone:
+              type: string
+          required:
+            - id
+            - name
+            - timezone
+        roles:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              key:
+                type: string
+                nullable: true
+              name:
+                type: string
+              siteId:
+                type: string
+                nullable: true
+                format: uuid
+              dataScope:
+                type: string
+                enum:
+                  - ORGANIZATION
+                  - TEAM
+                  - SELF
+            required:
+              - id
+              - key
+              - name
+              - siteId
+              - dataScope
+        permissions:
+          type: array
+          items:
+            type: string
+          description: Union of permission keys across all grants (UI hint only; the API enforces)
+        employee:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: string
+              format: uuid
+            employeeCode:
+              type: string
+            firstName:
+              type: string
+            lastName:
+              type: string
+            departmentId:
+              type: string
+              nullable: true
+              format: uuid
+            siteId:
+              type: string
+              nullable: true
+              format: uuid
+          required:
+            - id
+            - employeeCode
+            - firstName
+            - lastName
+            - departmentId
+            - siteId
+        mfaEnabled:
+          type: boolean
+        mfaEnrollmentRequired:
+          type: boolean
+        mustChangePassword:
+          type: boolean
+      required:
+        - id
+        - email
+        - fullName
+        - organization
+        - roles
+        - permissions
+        - employee
+        - mfaEnabled
+        - mfaEnrollmentRequired
+        - mustChangePassword
+    SessionResponse:
+      type: object
+      properties:
+        user:
+          $ref: "#/components/schemas/Me"
+      required:
+        - user
+    MfaChallenge:
+      type: object
+      properties:
+        mfaRequired:
+          type: boolean
+          enum:
+            - true
+        mfaToken:
+          type: string
+      required:
+        - mfaRequired
+        - mfaToken
+    LoginResponse:
+      anyOf:
+        - $ref: "#/components/schemas/SessionResponse"
+        - $ref: "#/components/schemas/MfaChallenge"
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          example: person@example.com
+        password:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          format: password
+      required:
+        - email
+        - password
+      additionalProperties: false
+    MfaVerifyRequest:
+      type: object
+      properties:
+        mfaToken:
+          type: string
+          minLength: 1
+          maxLength: 2048
+        code:
+          type: string
+          pattern: ^\d{6}$
+          example: "123456"
+      required:
+        - mfaToken
+        - code
+      additionalProperties: false
+    ChangePasswordRequest:
+      type: object
+      properties:
+        currentPassword:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        newPassword:
+          type: string
+          minLength: 10
+          maxLength: 128
+          format: password
+          example: correct-horse-battery
+      required:
+        - currentPassword
+        - newPassword
+      additionalProperties: false
+    MfaSetupResponse:
+      type: object
+      properties:
+        otpauthUrl:
+          type: string
+        secret:
+          type: string
+      required:
+        - otpauthUrl
+        - secret
+    MfaEnableRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          pattern: ^\d{6}$
+          example: "123456"
+      required:
+        - code
+      additionalProperties: false
+    MfaDisableRequest:
+      type: object
+      properties:
+        password:
+          type: string
+          minLength: 1
+          maxLength: 1024
+        code:
+          type: string
+          pattern: ^\d{6}$
+          example: "123456"
+      required:
+        - password
+        - code
+      additionalProperties: false
+    Organization:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        timezone:
+          type: string
+          example: Asia/Kolkata
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - SUSPENDED
+        settings:
+          type: object
+          properties:
+            enforceMfaForPrivilegedRoles:
+              type: boolean
+            defaultLateGraceMinutes:
+              type: integer
+              minimum: 0
+              maximum: 240
+            auditRetentionDays:
+              type: integer
+              minimum: 30
+              maximum: 3650
+            cameraNoticeText:
+              type: string
+              maxLength: 2000
+          required:
+            - enforceMfaForPrivilegedRoles
+            - defaultLateGraceMinutes
+            - auditRetentionDays
+            - cameraNoticeText
+          additionalProperties: false
+      required:
+        - id
+        - name
+        - timezone
+        - status
+        - settings
+    UpdateOrganizationRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        timezone:
+          type: string
+          minLength: 1
+          maxLength: 64
+          example: Asia/Kolkata
+        settings:
+          type: object
+          properties:
+            enforceMfaForPrivilegedRoles:
+              type: boolean
+            defaultLateGraceMinutes:
+              type: integer
+              minimum: 0
+              maximum: 240
+            auditRetentionDays:
+              type: integer
+              minimum: 30
+              maximum: 3650
+            cameraNoticeText:
+              type: string
+              maxLength: 2000
+          additionalProperties: false
+      additionalProperties: false
+    Site:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        address:
+          type: string
+          nullable: true
+        timezone:
+          type: string
+          nullable: true
+          description: Falls back to the organization timezone when null
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - ARCHIVED
+        createdAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        updatedAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+      required:
+        - id
+        - name
+        - address
+        - timezone
+        - status
+        - createdAt
+        - updatedAt
+    CreateSiteRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        address:
+          type: string
+          nullable: true
+          maxLength: 500
+        timezone:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 64
+          example: Asia/Kolkata
+      required:
+        - name
+      additionalProperties: false
+    UpdateSiteRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        address:
+          type: string
+          nullable: true
+          maxLength: 500
+        timezone:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 64
+          example: Asia/Kolkata
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - ARCHIVED
+      additionalProperties: false
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        fullName:
+          type: string
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - DISABLED
+        mfaEnabled:
+          type: boolean
+        mustChangePassword:
+          type: boolean
+        lastLoginAt:
+          type: string
+          nullable: true
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        roles:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              key:
+                type: string
+                nullable: true
+              name:
+                type: string
+              siteId:
+                type: string
+                nullable: true
+                format: uuid
+            required:
+              - id
+              - key
+              - name
+              - siteId
+        employee:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: string
+              format: uuid
+            employeeCode:
+              type: string
+            firstName:
+              type: string
+            lastName:
+              type: string
+          required:
+            - id
+            - employeeCode
+            - firstName
+            - lastName
+        createdAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        updatedAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+      required:
+        - id
+        - email
+        - fullName
+        - status
+        - mfaEnabled
+        - mustChangePassword
+        - lastLoginAt
+        - roles
+        - employee
+        - createdAt
+        - updatedAt
+    RoleGrant:
+      type: object
+      properties:
+        roleId:
+          type: string
+          format: uuid
+        siteId:
+          type: string
+          nullable: true
+          format: uuid
+          default: null
+          description: null = organization-wide grant
+      required:
+        - roleId
+      additionalProperties: false
+    CreateUserRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+          example: person@example.com
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        password:
+          type: string
+          minLength: 10
+          maxLength: 128
+          format: password
+          example: correct-horse-battery
+        roles:
+          type: array
+          items:
+            $ref: "#/components/schemas/RoleGrant"
+          maxItems: 50
+        employeeId:
+          type: string
+          nullable: true
+          format: uuid
+      required:
+        - email
+        - fullName
+        - password
+        - roles
+      additionalProperties: false
+    UpdateUserRequest:
+      type: object
+      properties:
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 200
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - DISABLED
+        roles:
+          type: array
+          items:
+            $ref: "#/components/schemas/RoleGrant"
+          maxItems: 50
+        employeeId:
+          type: string
+          nullable: true
+          format: uuid
+      additionalProperties: false
+    ResetPasswordRequest:
+      type: object
+      properties:
+        newPassword:
+          type: string
+          minLength: 10
+          maxLength: 128
+          format: password
+          example: correct-horse-battery
+      required:
+        - newPassword
+      additionalProperties: false
+    Role:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        key:
+          type: string
+          nullable: true
+          description: Stable key of a system role; null for custom roles
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        dataScope:
+          type: string
+          enum:
+            - ORGANIZATION
+            - TEAM
+            - SELF
+        isSystem:
+          type: boolean
+        isPrivileged:
+          type: boolean
+        permissions:
+          type: array
+          items:
+            type: string
+        userCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        updatedAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+      required:
+        - id
+        - key
+        - name
+        - description
+        - dataScope
+        - isSystem
+        - isPrivileged
+        - permissions
+        - userCount
+        - createdAt
+        - updatedAt
+    CreateRoleRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          nullable: true
+          maxLength: 500
+        dataScope:
+          type: string
+          enum:
+            - ORGANIZATION
+            - TEAM
+            - SELF
+        isPrivileged:
+          type: boolean
+        permissions:
+          type: array
+          items:
+            type: string
+            enum:
+              - dashboard:view
+              - employees:read
+              - employees:manage
+              - departments:read
+              - departments:manage
+              - shifts:read
+              - shifts:manage
+              - attendance:self
+              - attendance:read
+              - attendance:manage
+              - corrections:review
+              - reports:view
+              - reports:export
+              - cameras:read
+              - cameras:view_live
+              - cameras:manage
+              - sites:read
+              - sites:manage
+              - users:read
+              - users:manage
+              - roles:read
+              - roles:manage
+              - audit:read
+              - settings:read
+              - settings:manage
+          maxItems: 25
+      required:
+        - name
+        - dataScope
+        - permissions
+      additionalProperties: false
+    UpdateRoleRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          nullable: true
+          maxLength: 500
+        dataScope:
+          type: string
+          enum:
+            - ORGANIZATION
+            - TEAM
+            - SELF
+        isPrivileged:
+          type: boolean
+        permissions:
+          type: array
+          items:
+            type: string
+            enum:
+              - dashboard:view
+              - employees:read
+              - employees:manage
+              - departments:read
+              - departments:manage
+              - shifts:read
+              - shifts:manage
+              - attendance:self
+              - attendance:read
+              - attendance:manage
+              - corrections:review
+              - reports:view
+              - reports:export
+              - cameras:read
+              - cameras:view_live
+              - cameras:manage
+              - sites:read
+              - sites:manage
+              - users:read
+              - users:manage
+              - roles:read
+              - roles:manage
+              - audit:read
+              - settings:read
+              - settings:manage
+          maxItems: 25
+      additionalProperties: false
+    Permission:
+      type: object
+      properties:
+        key:
+          type: string
+        description:
+          type: string
+      required:
+        - key
+        - description
+    AuditLog:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        action:
+          type: string
+          example: user.created
+        entityType:
+          type: string
+        entityId:
+          type: string
+          nullable: true
+        actor:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: string
+              format: uuid
+            fullName:
+              type: string
+            email:
+              type: string
+          required:
+            - id
+            - fullName
+            - email
+        metadata:
+          nullable: true
+        requestId:
+          type: string
+          nullable: true
+        ipAddress:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+      required:
+        - id
+        - action
+        - entityType
+        - entityId
+        - actor
+        - requestId
+        - ipAddress
+        - createdAt
+  parameters: {}
+paths:
+  /health/live:
+    get:
+      tags:
+        - Health
+      summary: Liveness probe
+      security: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthLive"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /health/ready:
+    get:
+      tags:
+        - Health
+      summary: Readiness probe
+      description: 'Returns 503 (same body shape, `status: "unavailable"`) only when the database is down. Redis and streaming problems are reported in `checks` but never fail readiness.'
+      security: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthReady"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/csrf:
+    get:
+      tags:
+        - Auth
+      summary: Issue the CSRF cookie and return its value
+      security: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/CsrfToken"
+                required:
+                  - data
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/login:
+    post:
+      tags:
+        - Auth
+      summary: Sign in with e-mail and password
+      description: Sets the session cookies, or returns an MFA challenge when the account has MFA enabled. Five consecutive failures lock the account for 15 minutes; also rate-limited per IP.
+      security: []
+      parameters:
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/LoginResponse"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `INVALID_CREDENTIALS`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "423":
+          description: Account locked — `ACCOUNT_LOCKED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Rate limited — `RATE_LIMITED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/mfa/verify:
+    post:
+      tags:
+        - Auth
+      summary: Complete an MFA sign-in
+      security: []
+      parameters:
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MfaVerifyRequest"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/SessionResponse"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `INVALID_CREDENTIALS`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "423":
+          description: Account locked — `ACCOUNT_LOCKED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Rate limited — `RATE_LIMITED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/refresh:
+    post:
+      tags:
+        - Auth
+      summary: Rotate the refresh token and issue a new access cookie
+      description: Re-use of an already rotated refresh token (outside a ~10 s grace window) revokes the session → `SESSION_REVOKED`.
+      security:
+        - refreshCookie: []
+      parameters:
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/SessionResponse"
+                required:
+                  - data
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/logout:
+    post:
+      tags:
+        - Auth
+      summary: Revoke the current session and clear the cookies
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      responses:
+        "204":
+          description: No content
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/me:
+    get:
+      tags:
+        - Auth
+      summary: Current user, roles and permissions
+      security:
+        - accessCookie: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Me"
+                required:
+                  - data
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/change-password:
+    post:
+      tags:
+        - Auth
+      summary: Change the own password (revokes every other session)
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+      responses:
+        "204":
+          description: No content
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `INVALID_CREDENTIALS`, `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Rate limited — `RATE_LIMITED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/mfa/setup:
+    post:
+      tags:
+        - Auth
+      summary: Start TOTP enrolment (not enabled until /auth/mfa/enable)
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/MfaSetupResponse"
+                required:
+                  - data
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/mfa/enable:
+    post:
+      tags:
+        - Auth
+      summary: Confirm TOTP enrolment with a code
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MfaEnableRequest"
+      responses:
+        "204":
+          description: No content
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `INVALID_CREDENTIALS`, `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Rate limited — `RATE_LIMITED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/auth/mfa/disable:
+    post:
+      tags:
+        - Auth
+      summary: Disable TOTP (requires password and a current code)
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MfaDisableRequest"
+      responses:
+        "204":
+          description: No content
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `INVALID_CREDENTIALS`, `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Rate limited — `RATE_LIMITED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/organization:
+    get:
+      tags:
+        - Organization
+      summary: Get the organization and its settings
+      description: "**Permission:** `settings:read`"
+      security:
+        - accessCookie: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Organization"
+                required:
+                  - data
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      tags:
+        - Organization
+      summary: Update the organization name, timezone or settings (partial)
+      description: "**Permission:** `settings:manage`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateOrganizationRequest"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Organization"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/sites:
+    get:
+      tags:
+        - Sites
+      summary: List sites
+      description: |-
+        Also readable with `cameras:read` / `employees:read` (pickers). Callers whose grants are all limited to sites only see those sites.
+
+        **Permission:** `sites:read` or `cameras:read` or `employees:read`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 1
+            example: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+            example: 20
+          required: false
+          name: pageSize
+          in: query
+        - schema:
+            type: string
+            description: 'Sort as "field:asc|desc". Allowed fields: name, createdAt'
+            example: name:asc
+          required: false
+          name: sort
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+          required: false
+          name: q
+          in: query
+        - schema:
+            type: string
+            enum:
+              - ACTIVE
+              - ARCHIVED
+          required: false
+          name: status
+          in: query
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Site"
+                  meta:
+                    $ref: "#/components/schemas/PaginationMeta"
+                required:
+                  - data
+                  - meta
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+        - Sites
+      summary: Create a site
+      description: "**Permission:** `sites:manage`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSiteRequest"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Site"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/sites/{siteId}:
+    get:
+      tags:
+        - Sites
+      summary: Get a site
+      description: "**Permission:** `sites:read` or `cameras:read` or `employees:read`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: siteId
+          in: path
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Site"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      tags:
+        - Sites
+      summary: Update or archive a site
+      description: "**Permission:** `sites:manage`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: siteId
+          in: path
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateSiteRequest"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Site"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/users:
+    get:
+      tags:
+        - Users
+      summary: List users
+      description: "**Permission:** `users:read`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 1
+            example: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+            example: 20
+          required: false
+          name: pageSize
+          in: query
+        - schema:
+            type: string
+            description: 'Sort as "field:asc|desc". Allowed fields: fullName, email, createdAt, lastLoginAt'
+            example: fullName:asc
+          required: false
+          name: sort
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+          required: false
+          name: q
+          in: query
+        - schema:
+            type: string
+            enum:
+              - ACTIVE
+              - DISABLED
+          required: false
+          name: status
+          in: query
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: roleId
+          in: query
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/User"
+                  meta:
+                    $ref: "#/components/schemas/PaginationMeta"
+                required:
+                  - data
+                  - meta
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+        - Users
+      summary: Create a user (must change password at first sign-in)
+      description: |-
+        Role grants are limited by the caller’s own permissions: granting a role that contains a permission the caller does not hold organization-wide is `403 FORBIDDEN`.
+
+        **Permission:** `users:manage`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateUserRequest"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/User"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unprocessable — `UNPROCESSABLE`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/users/{userId}:
+    get:
+      tags:
+        - Users
+      summary: Get a user
+      description: "**Permission:** `users:read`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: userId
+          in: path
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/User"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      tags:
+        - Users
+      summary: Update a user, its status, role grants or employee link
+      description: |-
+        Disabling a user or changing role grants revokes every session of that user. A user cannot disable themselves, remove their own last SUPER_ADMIN grant, or leave the organization without an active super admin (`409 CONFLICT`).
+
+        **Permission:** `users:manage`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: userId
+          in: path
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateUserRequest"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/User"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unprocessable — `UNPROCESSABLE`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/users/{userId}/reset-password:
+    post:
+      tags:
+        - Users
+      summary: Set a temporary password (forces a change, revokes sessions)
+      description: "**Permission:** `users:manage`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: userId
+          in: path
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetPasswordRequest"
+      responses:
+        "204":
+          description: No content
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/users/{userId}/reset-mfa:
+    post:
+      tags:
+        - Users
+      summary: Remove the MFA enrolment of a user
+      description: "**Permission:** `users:manage`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: userId
+          in: path
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      responses:
+        "204":
+          description: No content
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/users/{userId}/revoke-sessions:
+    post:
+      tags:
+        - Users
+      summary: Revoke every session of a user
+      description: "**Permission:** `users:manage`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: userId
+          in: path
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      responses:
+        "204":
+          description: No content
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/roles:
+    get:
+      tags:
+        - Roles
+      summary: List roles
+      description: |-
+        Also allowed with `users:read` (role picker of the user form).
+
+        **Permission:** `roles:read` or `users:read`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 1
+            example: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+            example: 20
+          required: false
+          name: pageSize
+          in: query
+        - schema:
+            type: string
+            description: 'Sort as "field:asc|desc". Allowed fields: name, createdAt'
+            example: name:asc
+          required: false
+          name: sort
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+          required: false
+          name: q
+          in: query
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Role"
+                  meta:
+                    $ref: "#/components/schemas/PaginationMeta"
+                required:
+                  - data
+                  - meta
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+        - Roles
+      summary: Create a custom role
+      description: |-
+        A role may only contain permissions the caller holds organization-wide (`403` otherwise).
+
+        **Permission:** `roles:manage`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateRoleRequest"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Role"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/roles/{roleId}:
+    get:
+      tags:
+        - Roles
+      summary: Get a role
+      description: "**Permission:** `roles:read`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: roleId
+          in: path
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Role"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      tags:
+        - Roles
+      summary: "Update a custom role (system roles: 409)"
+      description: "**Permission:** `roles:manage`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: roleId
+          in: path
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateRoleRequest"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Role"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags:
+        - Roles
+      summary: "Delete a custom role (system roles or roles with users: 409)"
+      description: "**Permission:** `roles:manage`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: roleId
+          in: path
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      responses:
+        "204":
+          description: No content
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/permissions:
+    get:
+      tags:
+        - Roles
+      summary: List the permission catalog (unpaginated)
+      description: "**Permission:** `roles:read`"
+      security:
+        - accessCookie: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Permission"
+                required:
+                  - data
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/audit-logs:
+    get:
+      tags:
+        - Audit
+      summary: List audit log entries
+      description: |-
+        `from` / `to` accept a date (whole local day in the organization timezone) or an ISO 8601 timestamp.
+
+        **Permission:** `audit:read`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 1
+            example: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+            example: 20
+          required: false
+          name: pageSize
+          in: query
+        - schema:
+            type: string
+            description: 'Sort as "field:asc|desc". Allowed fields: createdAt'
+            example: createdAt:desc
+          required: false
+          name: sort
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+          required: false
+          name: q
+          in: query
+        - schema:
+            type: string
+            example: 2026-11-30
+          required: false
+          name: from
+          in: query
+        - schema:
+            type: string
+            example: 2026-11-30
+          required: false
+          name: to
+          in: query
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: actorUserId
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+          required: false
+          name: action
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+          required: false
+          name: entityType
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+          required: false
+          name: entityId
+          in: query
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AuditLog"
+                  meta:
+                    $ref: "#/components/schemas/PaginationMeta"
+                required:
+                  - data
+                  - meta
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
