@@ -1,9 +1,88 @@
-import { createPlaceholderRouter } from '../placeholder';
+import { Router } from 'express';
+import { requireAuth, requirePermission } from '../../common/auth/middleware';
+import { cameraTestRateLimiter, streamSessionRateLimiter } from '../../common/middleware/rate-limit';
+import { validate } from '../../common/validation';
+import * as controller from './cameras.controller';
+import {
+  cameraParamsSchema,
+  createCameraBodySchema,
+  listCamerasQuerySchema,
+  replaceAssignmentsBodySchema,
+  updateCameraBodySchema,
+} from './cameras.schema';
 
 /**
- * PLACEHOLDER — contract §8: /cameras, health, assignments, test-connection, stream-session issuance
- * Replace this with the real router (routes → controller → service → repository) and add
- * `registerOpenApi` / `startJobs` / `stopJobs` in ./index.ts. No file outside this directory
- * needs to change.
+ * /api/v1/cameras — contract §8. `requirePermission` is the coarse gate; the service applies
+ * the camera scope of the same permission (out of scope → 404).
  */
-export const camerasRouter = createPlaceholderRouter('cameras');
+export const camerasRouter = Router();
+
+const params = validate({ params: cameraParamsSchema });
+
+camerasRouter.get(
+  '/',
+  requireAuth,
+  requirePermission('cameras:read'),
+  validate({ query: listCamerasQuerySchema }),
+  controller.list,
+);
+camerasRouter.post(
+  '/',
+  requireAuth,
+  requirePermission('cameras:manage'),
+  validate({ body: createCameraBodySchema }),
+  controller.create,
+);
+camerasRouter.get('/:cameraId', requireAuth, requirePermission('cameras:read'), params, controller.get);
+camerasRouter.patch(
+  '/:cameraId',
+  requireAuth,
+  requirePermission('cameras:manage'),
+  validate({ params: cameraParamsSchema, body: updateCameraBodySchema }),
+  controller.update,
+);
+camerasRouter.delete(
+  '/:cameraId',
+  requireAuth,
+  requirePermission('cameras:manage'),
+  params,
+  controller.remove,
+);
+
+camerasRouter.post(
+  '/:cameraId/test-connection',
+  requireAuth,
+  requirePermission('cameras:manage'),
+  cameraTestRateLimiter(),
+  params,
+  controller.testConnection,
+);
+camerasRouter.get(
+  '/:cameraId/health',
+  requireAuth,
+  requirePermission('cameras:read'),
+  params,
+  controller.health,
+);
+camerasRouter.get(
+  '/:cameraId/assignments',
+  requireAuth,
+  requirePermission('cameras:manage'),
+  params,
+  controller.listAssignments,
+);
+camerasRouter.put(
+  '/:cameraId/assignments',
+  requireAuth,
+  requirePermission('cameras:manage'),
+  validate({ params: cameraParamsSchema, body: replaceAssignmentsBodySchema }),
+  controller.replaceAssignments,
+);
+camerasRouter.post(
+  '/:cameraId/stream-session',
+  requireAuth,
+  requirePermission('cameras:view_live'),
+  streamSessionRateLimiter(),
+  params,
+  controller.startStreamSession,
+);

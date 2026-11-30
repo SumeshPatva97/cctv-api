@@ -1,24 +1,30 @@
-import { config } from '../../config';
+import { getStreaming } from './runtime';
 
 export type StreamingHealth = 'ok' | 'degraded' | 'disabled';
 
+/** Readiness probes must answer quickly even when the gateway host swallows packets. */
 const PROBE_TIMEOUT_MS = 1_500;
 
 /**
- * Reachability probe of the MediaMTX control API for `/health/ready`.
- * Any HTTP answer (even 401) proves the gateway is up; a network error or timeout means
- * "degraded". Streaming being down never fails readiness — attendance must stay usable.
- *
- * Owned by the streaming integration: replace the probe with a real client call when the
- * MediaMTX adapter lands (keep the signature).
+ * State of the media gateway for `/health/ready`: `ok` when the Control API answers our
+ * authenticated `GET /v3/info`, `degraded` when it is unreachable or refuses our credentials.
+ * Streaming being down never fails readiness — attendance must stay usable.
  */
 export async function checkStreamingGateway(): Promise<StreamingHealth> {
-  if (!config.STREAMING_ENABLED) return 'disabled';
+  const streaming = getStreaming();
+  if (!streaming.enabled) return 'disabled';
+  let timer: NodeJS.Timeout | undefined;
   try {
-    const url = new URL('/v3/paths/list', config.MEDIAMTX_CONTROL_URL);
-    await fetch(url, { method: 'GET', signal: AbortSignal.timeout(PROBE_TIMEOUT_MS) });
+    await Promise.race([
+      streaming.gateway.info(),
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => reject(new Error('probe timed out')), PROBE_TIMEOUT_MS);
+      }),
+    ]);
     return 'ok';
   } catch {
     return 'degraded';
+  } finally {
+    clearTimeout(timer);
   }
 }

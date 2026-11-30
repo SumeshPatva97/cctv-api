@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { audit } from '../../common/audit/audit';
+import { userAccessEvents } from '../../common/auth/access-events';
 import { hashPassword } from '../../common/auth/password';
 import { SUPER_ADMIN_ROLE_KEY } from '../../common/auth/permissions';
 import { permissionsOf, type Principal } from '../../common/auth/principal';
@@ -375,10 +376,13 @@ export async function updateUser(
         },
       });
     }
-    return { user: after, sessionsRevoked: disabled || rolesChanged };
+    return { user: after, sessionsRevoked: disabled || rolesChanged, disabled };
   });
 
-  if (result.sessionsRevoked) realtime.disconnectUser(userId);
+  if (result.sessionsRevoked) {
+    await userAccessEvents.emit({ userId, reason: result.disabled ? 'user_disabled' : 'roles_changed' });
+    realtime.disconnectUser(userId);
+  }
   return toUserDto(result.user);
 }
 
@@ -407,6 +411,7 @@ export async function resetPassword(
       metadata: { revokedSessions: revoked.length },
     });
   });
+  await userAccessEvents.emit({ userId: target.id, reason: 'password_reset' });
   realtime.disconnectUser(target.id);
 }
 
@@ -441,5 +446,6 @@ export async function revokeSessions(principal: Principal, userId: string): Prom
       metadata: { revokedSessions: revoked.length },
     });
   });
+  await userAccessEvents.emit({ userId: target.id, reason: 'sessions_revoked' });
   realtime.disconnectUser(target.id);
 }
