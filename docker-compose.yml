@@ -1,0 +1,71 @@
+# Local development dependencies for cctv-api. The API itself runs on the host (`npm run dev`).
+#
+#   docker compose up -d                       # PostgreSQL only (all the API needs)
+#   docker compose --profile redis up -d       # + Redis (shared rate-limit counters; optional)
+#   docker compose --profile mediamtx up -d    # + MediaMTX media gateway (camera streaming)
+#
+# Host ports follow docs/API-CONTRACT.md: Postgres 5433, MediaMTX WebRTC 8889, control 9997.
+# Images are pinned to exact releases — never ":latest".
+# Credentials below are local-development defaults only.
+name: cctv-crm
+
+services:
+  postgres:
+    image: postgres:18.1-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: cctv_crm
+    ports:
+      - '127.0.0.1:5433:5432'
+    volumes:
+      # PostgreSQL 18 images keep their data under /var/lib/postgresql/<major>/docker.
+      - postgres-data:/var/lib/postgresql
+      # Creates cctv_crm_test and cctv_crm_shadow on first start.
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U app -d cctv_crm']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    profiles: ['redis']
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command: ['redis-server', '--save', '', '--appendonly', 'no']
+    ports:
+      - '127.0.0.1:6379:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  mediamtx:
+    profiles: ['mediamtx']
+    image: bluenviron/mediamtx:1.21.4
+    restart: unless-stopped
+    # MediaMTX does not expand ${VAR} inside its config file; every setting is overridden with
+    # MTX_<PARAMETER> variables instead (see the header of docker/mediamtx/mediamtx.yml).
+    environment:
+      # Auth hook → the API on the host. The shared secret must equal MEDIAMTX_AUTH_SHARED_SECRET in .env.
+      MTX_AUTHHTTPADDRESS: http://mediamtx:${MEDIAMTX_AUTH_SHARED_SECRET:?set MEDIAMTX_AUTH_SHARED_SECRET (same value as in .env)}@host.docker.internal:4000/internal/mediamtx/auth
+      # Control API: reachable from the host only (published on loopback below).
+      MTX_APIADDRESS: ':9997'
+      MTX_WEBRTCALLOWORIGINS: ${APP_ORIGIN:-http://localhost:5173}
+      # Address browsers on this machine use to reach the gateway's ICE port.
+      MTX_WEBRTCADDITIONALHOSTS: ${MEDIAMTX_PUBLIC_HOST:-127.0.0.1}
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    volumes:
+      - ./docker/mediamtx/mediamtx.yml:/mediamtx.yml:ro
+    ports:
+      - '127.0.0.1:8889:8889' # WHEP signalling
+      - '127.0.0.1:9997:9997' # control API — never publish beyond loopback
+      - '8189:8189/udp' # ICE (media)
+      - '8189:8189/tcp' # ICE over TCP fallback
+
+volumes:
+  postgres-data:
