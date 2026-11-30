@@ -1,0 +1,734 @@
+// CCTV CRM — database contract (owner: architecture lead).
+// Conventions: UUID primary keys, snake_case tables/columns via @map/@@map,
+// UTC timestamps (timestamptz), every tenant-owned table carries organization_id.
+// Constraints that Prisma cannot express (partial unique indexes, CHECKs,
+// append-only triggers) live in raw SQL inside the migrations — see
+// docs/DATABASE-CONSTRAINTS.md.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum OrganizationStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum RecordStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum RoleDataScope {
+  ORGANIZATION // every record in the organization (or in the granted site)
+  TEAM // own record + direct reports + employees of departments the user manages
+  SELF // own record only
+}
+
+enum EmployeeStatus {
+  ACTIVE
+  INACTIVE
+  TERMINATED
+}
+
+enum AttendanceDayStatus {
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum AttendanceEventType {
+  CHECK_IN
+  CHECK_OUT
+  BREAK_START
+  BREAK_END
+  ADMIN_ADJUSTMENT
+}
+
+enum AttendanceSource {
+  EMPLOYEE_MANUAL
+  ADMIN_MANUAL
+  SYSTEM
+}
+
+enum BreakType {
+  MEAL
+  REST
+  OTHER
+}
+
+enum CorrectionStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum CorrectionType {
+  ADD_SESSION
+  EDIT_SESSION
+  VOID_SESSION
+  EDIT_BREAK
+}
+
+enum CameraType {
+  IP_CAMERA
+  NVR_CHANNEL
+}
+
+enum CameraProvider {
+  GENERIC_RTSP
+}
+
+enum CameraStatus {
+  PENDING
+  CONFIGURING
+  ONLINE
+  OFFLINE
+  ERROR
+  DISABLED
+}
+
+enum CameraTransport {
+  TCP
+  UDP
+}
+
+enum CameraHealthStatus {
+  ONLINE
+  OFFLINE
+  ERROR
+}
+
+enum CameraHealthSource {
+  SCHEDULED
+  MANUAL_TEST
+  GATEWAY
+}
+
+// ─────────────────────── Organization & identity ───────────────────────
+
+model Organization {
+  id        String             @id @default(uuid()) @db.Uuid
+  name      String
+  timezone  String             @default("UTC") // IANA zone, e.g. "Asia/Kolkata"
+  status    OrganizationStatus @default(ACTIVE)
+  /// Validated JSON: { enforceMfaForPrivilegedRoles, defaultLateGraceMinutes, auditRetentionDays, cameraNoticeText }
+  settings  Json               @default("{}")
+  createdAt DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  sites              Site[]
+  users              User[]
+  roles              Role[]
+  employees          Employee[]
+  departments        Department[]
+  shifts             Shift[]
+  shiftAssignments   EmployeeShiftAssignment[]
+  attendanceDays     AttendanceDay[]
+  attendanceEvents   AttendanceEvent[]
+  workSessions       WorkSession[]
+  breaks             Break[]
+  correctionRequests CorrectionRequest[]
+  cameras            Camera[]
+  cameraAssignments  CameraAssignment[]
+  cameraHealthEvents CameraHealthEvent[]
+  streamSessions     StreamSession[]
+  auditLogs          AuditLog[]
+  sessions           Session[]
+  idempotencyKeys    IdempotencyKey[]
+
+  @@map("organizations")
+}
+
+model Site {
+  id             String       @id @default(uuid()) @db.Uuid
+  organizationId String       @map("organization_id") @db.Uuid
+  name           String
+  address        String?
+  timezone       String? // falls back to organization timezone when null
+  status         RecordStatus @default(ACTIVE)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization     Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  userRoles        UserRole[]
+  employees        Employee[]
+  departments      Department[]
+  cameras          Camera[]
+  attendanceEvents AttendanceEvent[]
+  workSessions     WorkSession[]
+
+  @@unique([organizationId, name])
+  @@map("sites")
+}
+
+model User {
+  id                 String     @id @default(uuid()) @db.Uuid
+  organizationId     String     @map("organization_id") @db.Uuid
+  /// Always stored lower-cased. Globally unique so login needs no tenant hint.
+  email              String     @unique
+  passwordHash       String     @map("password_hash")
+  fullName           String     @map("full_name")
+  status             UserStatus @default(ACTIVE)
+  mustChangePassword Boolean    @default(false) @map("must_change_password")
+  mfaEnabled         Boolean    @default(false) @map("mfa_enabled")
+  /// AES-256-GCM envelope (same format as camera secrets); null until enrolment starts.
+  mfaSecretEncrypted String?    @map("mfa_secret_encrypted")
+  failedLoginCount   Int        @default(0) @map("failed_login_count")
+  lockedUntil        DateTime?  @map("locked_until") @db.Timestamptz(3)
+  lastLoginAt        DateTime?  @map("last_login_at") @db.Timestamptz(3)
+  createdAt          DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  userRoles          UserRole[]
+  sessions           Session[]
+  employee           Employee?
+  attendanceEvents   AttendanceEvent[]   @relation("AttendanceEventActor")
+  correctionsReviews CorrectionRequest[] @relation("CorrectionReviewer")
+  approvedDays       AttendanceDay[]     @relation("AttendanceDayApprover")
+  cameraAssignments  CameraAssignment[]
+  camerasCreated     Camera[]            @relation("CameraCreator")
+  streamSessions     StreamSession[]
+  auditLogs          AuditLog[]
+  idempotencyKeys    IdempotencyKey[]
+
+  @@unique([organizationId, email])
+  @@index([organizationId, status])
+  @@map("users")
+}
+
+model Role {
+  id             String        @id @default(uuid()) @db.Uuid
+  organizationId String        @map("organization_id") @db.Uuid
+  /// Stable machine key for system roles (SUPER_ADMIN, ADMIN, MANAGER, SECURITY_OPERATOR, EMPLOYEE, AUDITOR); null for custom roles.
+  key            String?
+  name           String
+  description    String?
+  dataScope      RoleDataScope @default(SELF) @map("data_scope")
+  /// System roles cannot be edited or deleted.
+  isSystem       Boolean       @default(false) @map("is_system")
+  /// Privileged roles are subject to the organization MFA enforcement setting.
+  isPrivileged   Boolean       @default(false) @map("is_privileged")
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  rolePermissions RolePermission[]
+  userRoles       UserRole[]
+
+  @@unique([organizationId, name])
+  @@unique([organizationId, key])
+  @@map("roles")
+}
+
+/// Global permission catalog (not tenant-owned). Keys are defined in src/common/auth/permissions.ts.
+model Permission {
+  id          String @id @default(uuid()) @db.Uuid
+  key         String @unique
+  description String
+
+  rolePermissions RolePermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleId       String @map("role_id") @db.Uuid
+  permissionId String @map("permission_id") @db.Uuid
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+/// A role grant. site_id NULL = organization-wide grant; non-null = grant limited to that site.
+/// Raw SQL: UNIQUE (user_id, role_id) WHERE site_id IS NULL.
+model UserRole {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  roleId    String   @map("role_id") @db.Uuid
+  siteId    String?  @map("site_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role  @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  site Site? @relation(fields: [siteId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, roleId, siteId])
+  @@index([roleId])
+  @@map("user_roles")
+}
+
+/// Browser login session. The refresh token is opaque and only its SHA-256 hash is stored.
+/// Rotation keeps the previous hash so that re-use of a rotated token revokes the session.
+model Session {
+  id                       String    @id @default(uuid()) @db.Uuid
+  organizationId           String    @map("organization_id") @db.Uuid
+  userId                   String    @map("user_id") @db.Uuid
+  refreshTokenHash         String    @unique @map("refresh_token_hash")
+  previousRefreshTokenHash String?   @map("previous_refresh_token_hash")
+  userAgent                String?   @map("user_agent")
+  ipAddress                String?   @map("ip_address")
+  expiresAt                DateTime  @map("expires_at") @db.Timestamptz(3)
+  lastUsedAt               DateTime? @map("last_used_at") @db.Timestamptz(3)
+  revokedAt                DateTime? @map("revoked_at") @db.Timestamptz(3)
+  revokedReason            String?   @map("revoked_reason")
+  createdAt                DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([previousRefreshTokenHash])
+  @@map("sessions")
+}
+
+/// Stored result of an idempotent mutation, replayed when the same key is retried.
+model IdempotencyKey {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  /// e.g. "attendance.check-in"
+  operation      String
+  key            String
+  /// SHA-256 of the canonical request body; a different body with the same key is a 409.
+  requestHash    String   @map("request_hash")
+  /// NULL while the first request is still in flight.
+  responseStatus Int?     @map("response_status")
+  responseBody   Json?    @map("response_body")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId, operation, key])
+  @@index([createdAt])
+  @@map("idempotency_keys")
+}
+
+// ───────────────────────────── Workforce ─────────────────────────────
+
+model Department {
+  id                String       @id @default(uuid()) @db.Uuid
+  organizationId    String       @map("organization_id") @db.Uuid
+  siteId            String?      @map("site_id") @db.Uuid
+  name              String
+  description       String?
+  managerEmployeeId String?      @map("manager_employee_id") @db.Uuid
+  status            RecordStatus @default(ACTIVE)
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  site         Site?        @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  manager      Employee?    @relation("DepartmentManager", fields: [managerEmployeeId], references: [id], onDelete: SetNull)
+  employees    Employee[]   @relation("EmployeeDepartment")
+
+  @@unique([organizationId, name])
+  @@map("departments")
+}
+
+model Employee {
+  id              String         @id @default(uuid()) @db.Uuid
+  organizationId  String         @map("organization_id") @db.Uuid
+  userId          String?        @unique @map("user_id") @db.Uuid
+  employeeCode    String         @map("employee_code")
+  firstName       String         @map("first_name")
+  lastName        String         @map("last_name")
+  email           String?
+  phone           String?
+  jobTitle        String?        @map("job_title")
+  departmentId    String?        @map("department_id") @db.Uuid
+  managerId       String?        @map("manager_id") @db.Uuid
+  siteId          String?        @map("site_id") @db.Uuid
+  status          EmployeeStatus @default(ACTIVE)
+  hireDate        DateTime?      @map("hire_date") @db.Date
+  terminationDate DateTime?      @map("termination_date") @db.Date
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization       Organization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user               User?                     @relation(fields: [userId], references: [id], onDelete: SetNull)
+  department         Department?               @relation("EmployeeDepartment", fields: [departmentId], references: [id], onDelete: SetNull)
+  manager            Employee?                 @relation("EmployeeManager", fields: [managerId], references: [id], onDelete: SetNull)
+  directReports      Employee[]                @relation("EmployeeManager")
+  site               Site?                     @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  managedDepartments Department[]              @relation("DepartmentManager")
+  shiftAssignments   EmployeeShiftAssignment[]
+  attendanceDays     AttendanceDay[]
+  attendanceEvents   AttendanceEvent[]
+  workSessions       WorkSession[]
+  breaks             Break[]
+  correctionRequests CorrectionRequest[]
+
+  @@unique([organizationId, employeeCode])
+  @@index([organizationId, status])
+  @@index([organizationId, departmentId])
+  @@index([organizationId, siteId])
+  @@index([managerId])
+  @@map("employees")
+}
+
+model Shift {
+  id               String       @id @default(uuid()) @db.Uuid
+  organizationId   String       @map("organization_id") @db.Uuid
+  name             String
+  /// Local wall-clock "HH:mm" in the employee's site/organization timezone.
+  startLocalTime   String       @map("start_local_time") @db.VarChar(5)
+  /// "HH:mm". When end <= start the shift is overnight and ends on the next local day.
+  endLocalTime     String       @map("end_local_time") @db.VarChar(5)
+  /// ISO weekdays the shift applies to (1 = Monday … 7 = Sunday), keyed by the shift START day.
+  workDays         Int[]        @default([1, 2, 3, 4, 5]) @map("work_days")
+  lateGraceMinutes Int          @default(10) @map("late_grace_minutes")
+  /// Validated JSON: { paidBreakTypes: BreakType[], paidBreakMinutesCap: number | null }
+  breakPolicy      Json         @default("{\"paidBreakTypes\":[],\"paidBreakMinutesCap\":null}") @map("break_policy")
+  status           RecordStatus @default(ACTIVE)
+  createdAt        DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization   Organization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  assignments    EmployeeShiftAssignment[]
+  attendanceDays AttendanceDay[]
+
+  @@unique([organizationId, name])
+  @@map("shifts")
+}
+
+/// Date-effective shift assignment. Ranges for one employee must not overlap (enforced transactionally).
+model EmployeeShiftAssignment {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  employeeId     String    @map("employee_id") @db.Uuid
+  shiftId        String    @map("shift_id") @db.Uuid
+  effectiveFrom  DateTime  @map("effective_from") @db.Date
+  /// Inclusive last day; NULL = open-ended.
+  effectiveTo    DateTime? @map("effective_to") @db.Date
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  shift        Shift        @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId, effectiveFrom])
+  @@index([shiftId])
+  @@map("employee_shift_assignments")
+}
+
+// ───────────────────────────── Attendance ─────────────────────────────
+
+/// Maintained daily summary, derived from work sessions and breaks.
+model AttendanceDay {
+  id                   String              @id @default(uuid()) @db.Uuid
+  organizationId       String              @map("organization_id") @db.Uuid
+  employeeId           String              @map("employee_id") @db.Uuid
+  /// Local work date in the employee's timezone (shift start day for overnight shifts).
+  localWorkDate        DateTime            @map("local_work_date") @db.Date
+  /// Timezone used to derive local_work_date (snapshot).
+  timezone             String
+  /// Shift in effect when the day was opened (snapshot; may be null when unscheduled).
+  shiftId              String?             @map("shift_id") @db.Uuid
+  status               AttendanceDayStatus @default(IN_PROGRESS)
+  firstCheckInAt       DateTime?           @map("first_check_in_at") @db.Timestamptz(3)
+  lastCheckOutAt       DateTime?           @map("last_check_out_at") @db.Timestamptz(3)
+  isLate               Boolean             @default(false) @map("is_late")
+  lateMinutes          Int                 @default(0) @map("late_minutes")
+  /// Sum of completed (non-voided) session durations.
+  grossWorkSeconds     Int                 @default(0) @map("gross_work_seconds")
+  /// Sum of all completed break durations.
+  breakSeconds         Int                 @default(0) @map("break_seconds")
+  /// Portion of break_seconds deducted from work time under the shift break policy.
+  deductedBreakSeconds Int                 @default(0) @map("deducted_break_seconds")
+  /// gross_work_seconds - deducted_break_seconds.
+  netWorkSeconds       Int                 @default(0) @map("net_work_seconds")
+  /// Unusual sequences are flagged for review rather than silently repaired.
+  flaggedForReview     Boolean             @default(false) @map("flagged_for_review")
+  flagReason           String?             @map("flag_reason")
+  hasAdjustments       Boolean             @default(false) @map("has_adjustments")
+  approvedById         String?             @map("approved_by") @db.Uuid
+  approvedAt           DateTime?           @map("approved_at") @db.Timestamptz(3)
+  createdAt            DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  employee           Employee            @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  shift              Shift?              @relation(fields: [shiftId], references: [id], onDelete: SetNull)
+  approvedBy         User?               @relation("AttendanceDayApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+  workSessions       WorkSession[]
+  events             AttendanceEvent[]
+  correctionRequests CorrectionRequest[]
+
+  @@unique([employeeId, localWorkDate])
+  @@index([employeeId, localWorkDate(sort: Desc)])
+  @@index([organizationId, localWorkDate])
+  @@map("attendance_days")
+}
+
+/// Append-only audit source of truth. Raw SQL trigger rejects UPDATE and DELETE.
+model AttendanceEvent {
+  id                  String              @id @default(uuid()) @db.Uuid
+  organizationId      String              @map("organization_id") @db.Uuid
+  employeeId          String              @map("employee_id") @db.Uuid
+  attendanceDayId     String?             @map("attendance_day_id") @db.Uuid
+  workSessionId       String?             @map("work_session_id") @db.Uuid
+  eventType           AttendanceEventType @map("event_type")
+  /// Authoritative event time (server clock for employee actions; the corrected time for adjustments).
+  occurredAt          DateTime            @map("occurred_at") @db.Timestamptz(3)
+  /// Server receipt time.
+  receivedAt          DateTime            @default(now()) @map("received_at") @db.Timestamptz(3)
+  /// Client-reported time, stored as context only.
+  clientReportedAt    DateTime?           @map("client_reported_at") @db.Timestamptz(3)
+  source              AttendanceSource
+  siteId              String?             @map("site_id") @db.Uuid
+  actorUserId         String?             @map("actor_user_id") @db.Uuid
+  idempotencyKey      String?             @map("idempotency_key")
+  note                String?
+  /// For ADMIN_ADJUSTMENT: { type, reason, before, after }.
+  metadata            Json?
+  correctionRequestId String?             @map("correction_request_id") @db.Uuid
+
+  organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  employee          Employee           @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  attendanceDay     AttendanceDay?     @relation(fields: [attendanceDayId], references: [id], onDelete: Restrict)
+  workSession       WorkSession?       @relation(fields: [workSessionId], references: [id], onDelete: Restrict)
+  site              Site?              @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  actor             User?              @relation("AttendanceEventActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+  correctionRequest CorrectionRequest? @relation(fields: [correctionRequestId], references: [id], onDelete: Restrict)
+
+  @@index([employeeId, occurredAt(sort: Desc)])
+  @@index([attendanceDayId])
+  @@index([organizationId, occurredAt])
+  @@map("attendance_events")
+}
+
+/// Raw SQL: UNIQUE (employee_id) WHERE ended_at IS NULL AND voided_at IS NULL; CHECK (ended_at >= started_at).
+model WorkSession {
+  id              String           @id @default(uuid()) @db.Uuid
+  organizationId  String           @map("organization_id") @db.Uuid
+  employeeId      String           @map("employee_id") @db.Uuid
+  attendanceDayId String           @map("attendance_day_id") @db.Uuid
+  startedAt       DateTime         @map("started_at") @db.Timestamptz(3)
+  endedAt         DateTime?        @map("ended_at") @db.Timestamptz(3)
+  siteId          String?          @map("site_id") @db.Uuid
+  source          AttendanceSource
+  /// Sessions are never deleted; a voided session is excluded from totals.
+  voidedAt        DateTime?        @map("voided_at") @db.Timestamptz(3)
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization  Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  employee      Employee          @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  attendanceDay AttendanceDay     @relation(fields: [attendanceDayId], references: [id], onDelete: Restrict)
+  site          Site?             @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  breaks        Break[]
+  events        AttendanceEvent[]
+
+  @@index([employeeId, startedAt(sort: Desc)])
+  @@index([attendanceDayId])
+  @@map("work_sessions")
+}
+
+/// Raw SQL: UNIQUE (work_session_id) WHERE ended_at IS NULL; CHECK (ended_at >= started_at).
+model Break {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  workSessionId  String    @map("work_session_id") @db.Uuid
+  employeeId     String    @map("employee_id") @db.Uuid
+  breakType      BreakType @default(REST) @map("break_type")
+  startedAt      DateTime  @map("started_at") @db.Timestamptz(3)
+  endedAt        DateTime? @map("ended_at") @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  workSession  WorkSession  @relation(fields: [workSessionId], references: [id], onDelete: Restrict)
+  employee     Employee     @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  @@index([workSessionId])
+  @@index([employeeId, startedAt(sort: Desc)])
+  @@map("breaks")
+}
+
+model CorrectionRequest {
+  id              String           @id @default(uuid()) @db.Uuid
+  organizationId  String           @map("organization_id") @db.Uuid
+  employeeId      String           @map("employee_id") @db.Uuid
+  attendanceDayId String?          @map("attendance_day_id") @db.Uuid
+  localWorkDate   DateTime         @map("local_work_date") @db.Date
+  type            CorrectionType
+  /// Validated JSON, shape depends on type — see API contract §Attendance.
+  requestedChange Json             @map("requested_change")
+  reason          String
+  status          CorrectionStatus @default(PENDING)
+  requestedById   String           @map("requested_by") @db.Uuid
+  reviewedById    String?          @map("reviewed_by") @db.Uuid
+  reviewedAt      DateTime?        @map("reviewed_at") @db.Timestamptz(3)
+  reviewNote      String?          @map("review_note")
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization  Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  employee      Employee          @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  attendanceDay AttendanceDay?    @relation(fields: [attendanceDayId], references: [id], onDelete: Restrict)
+  reviewedBy    User?             @relation("CorrectionReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  events        AttendanceEvent[]
+
+  @@index([organizationId, status, createdAt])
+  @@index([employeeId, createdAt(sort: Desc)])
+  @@map("correction_requests")
+}
+
+// ───────────────────────────── Cameras & streaming ─────────────────────────────
+
+model Camera {
+  id                String              @id @default(uuid()) @db.Uuid
+  organizationId    String              @map("organization_id") @db.Uuid
+  siteId            String              @map("site_id") @db.Uuid
+  name              String
+  description       String?
+  location          String?
+  type              CameraType          @default(IP_CAMERA)
+  provider          CameraProvider      @default(GENERIC_RTSP)
+  status            CameraStatus        @default(PENDING)
+  /// Network endpoint of the camera/NVR. Visible only to cameras:manage; never includes credentials.
+  host              String
+  port              Int                 @default(554)
+  transport         CameraTransport     @default(TCP)
+  /// Opaque MediaMTX path name ("cam_<32 hex>"); reveals nothing about the source.
+  streamPath        String              @unique @map("stream_path")
+  lastHealthStatus  CameraHealthStatus? @map("last_health_status")
+  lastHealthCheckAt DateTime?           @map("last_health_check_at") @db.Timestamptz(3)
+  lastOnlineAt      DateTime?           @map("last_online_at") @db.Timestamptz(3)
+  createdById       String?             @map("created_by") @db.Uuid
+  /// Soft delete: the registry row is retained for audit history.
+  deletedAt         DateTime?           @map("deleted_at") @db.Timestamptz(3)
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  organization   Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  site           Site                @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  createdBy      User?               @relation("CameraCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  secret         CameraSecret?
+  assignments    CameraAssignment[]
+  healthEvents   CameraHealthEvent[]
+  streamSessions StreamSession[]
+
+  @@index([organizationId, status])
+  @@index([siteId, status])
+  @@map("cameras")
+}
+
+/// Encrypted RTSP credentials/path. Never selected by ordinary camera queries or returned by any endpoint.
+model CameraSecret {
+  id              String   @id @default(uuid()) @db.Uuid
+  cameraId        String   @unique @map("camera_id") @db.Uuid
+  /// AES-256-GCM envelope: base64(iv || authTag || ciphertext) of JSON { username, password, path }.
+  encryptedConfig String   @map("encrypted_config")
+  keyVersion      Int      @default(1) @map("key_version")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  camera Camera @relation(fields: [cameraId], references: [id], onDelete: Cascade)
+
+  @@map("camera_secrets")
+}
+
+/// Explicit per-user camera grant (in addition to site/organization role grants).
+model CameraAssignment {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  cameraId       String   @map("camera_id") @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  camera       Camera       @relation(fields: [cameraId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([cameraId, userId])
+  @@index([userId])
+  @@map("camera_assignments")
+}
+
+model CameraHealthEvent {
+  id             String             @id @default(uuid()) @db.Uuid
+  organizationId String             @map("organization_id") @db.Uuid
+  cameraId       String             @map("camera_id") @db.Uuid
+  status         CameraHealthStatus
+  source         CameraHealthSource @default(SCHEDULED)
+  checkedAt      DateTime           @default(now()) @map("checked_at") @db.Timestamptz(3)
+  /// Non-sensitive diagnostics only: { code, message, latencyMs, reachable, playable }.
+  details        Json?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  camera       Camera       @relation(fields: [cameraId], references: [id], onDelete: Cascade)
+
+  @@index([cameraId, checkedAt(sort: Desc)])
+  @@index([organizationId, checkedAt])
+  @@map("camera_health_events")
+}
+
+/// Short-lived playback authorization. Only the SHA-256 hash of the stream token is stored.
+model StreamSession {
+  id             String    @id @default(uuid()) @db.Uuid
+  organizationId String    @map("organization_id") @db.Uuid
+  cameraId       String    @map("camera_id") @db.Uuid
+  userId         String    @map("user_id") @db.Uuid
+  tokenHash      String    @unique @map("token_hash")
+  ipAddress      String?   @map("ip_address")
+  expiresAt      DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt      DateTime? @map("revoked_at") @db.Timestamptz(3)
+  revokedReason  String?   @map("revoked_reason")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  camera       Camera       @relation(fields: [cameraId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@index([cameraId])
+  @@index([userId])
+  @@map("stream_sessions")
+}
+
+// ───────────────────────────── Audit ─────────────────────────────
+
+/// Immutable business audit trail. Raw SQL trigger rejects UPDATE and DELETE.
+model AuditLog {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @map("organization_id") @db.Uuid
+  actorUserId    String?  @map("actor_user_id") @db.Uuid
+  /// "<entity>.<verb>", e.g. "employee.created", "attendance.adjusted", "camera.stream_started".
+  action         String
+  entityType     String   @map("entity_type")
+  entityId       String?  @map("entity_id")
+  /// { before?, after?, reason?, ... } — never contains secrets.
+  metadata       Json?
+  requestId      String?  @map("request_id")
+  ipAddress      String?  @map("ip_address")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  actor        User?        @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, createdAt])
+  @@index([organizationId, entityType, entityId])
+  @@index([organizationId, actorUserId, createdAt])
+  @@map("audit_logs")
+}
