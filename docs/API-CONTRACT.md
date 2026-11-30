@@ -373,6 +373,11 @@ No credentials, RTSP URLs, video or personal data beyond the above are ever sent
 - Sessions slide for 7 days of inactivity with a 30-day absolute cap.
 - Socket.IO `connect_error` message can be `UNAUTHENTICATED`, `SESSION_REVOKED`, `PASSWORD_CHANGE_REQUIRED` or `MFA_ENROLLMENT_REQUIRED`.
 - `/health/ready`: `redis` may be `"error"` (still 200); the 503 body is `{ status: "unavailable", checks }`.
+- **Reference-data pickers** (read-only list/detail access beyond the primary permission): `GET /sites` — `sites:read`, `employees:read`, `cameras:read` or `users:read`; `GET /departments` — `departments:read` or `employees:read`; `GET /shifts` — `shifts:read` or `employees:read`; `GET /roles` — `roles:read` or `users:read`.
+- `PATCH /departments/:departmentId` body: `{ name?, description?, siteId?, managerEmployeeId?, status? }` — `status: "ACTIVE"` restores an archived department. `PATCH /shifts/:shiftId` likewise accepts `status`.
+- Nullable fields are cleared by sending `null` in a PATCH (e.g. `description: null`, `departmentId: null`).
+- `details[].path` is dot-separated for nested fields and array items (`settings.auditRetentionDays`, `roles.0.roleId`).
+- `DashboardSummary.trend` and `.exceptions` are `null` without `attendance:read`.
 
 ## 10. Health
 
