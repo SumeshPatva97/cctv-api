@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { audit } from '../../common/audit/audit';
+import { userAccessEvents } from '../../common/auth/access-events';
 import { PERMISSION_KEYS } from '../../common/auth/permissions';
 import { permissionsOf, type Principal } from '../../common/auth/principal';
 import { isUniqueViolation, prisma } from '../../common/db/prisma';
@@ -183,7 +184,10 @@ export async function updateRole(
 
   // Permissions are re-read on every HTTP request, but realtime rooms are assigned at connect
   // time: drop the sockets of affected users so they reconnect into the right rooms.
-  for (const userId of affectedUserIds) realtime.disconnectUser(userId);
+  for (const userId of affectedUserIds) {
+    await userAccessEvents.emit({ userId, reason: 'role_updated' });
+    realtime.disconnectUser(userId);
+  }
   return dto;
 }
 

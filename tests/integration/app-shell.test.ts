@@ -167,13 +167,6 @@ describe('error envelope', () => {
 
 describe('module registry', () => {
   const placeholders = [
-    '/departments',
-    '/employees',
-    '/employees/me',
-    '/shifts',
-    '/attendance/me/today',
-    '/dashboard/summary',
-    '/reports/attendance',
     '/cameras',
     '/stream-sessions/6f1c1c9e-3b0a-4e58-9a51-2b8f4f0f9a11',
   ];
@@ -185,11 +178,27 @@ describe('module registry', () => {
     },
   );
 
-  it('placeholder mutations still pass through CSRF protection first', async () => {
+  it('module mutations pass through CSRF protection before authentication', async () => {
     expectEnvelope(await supertest(app).post('/api/v1/attendance/check-in').send({}), 403, 'CSRF_FAILED');
     const client = new ApiClient();
     await client.fetchCsrf();
-    expectEnvelope(await client.post('/api/v1/attendance/check-in', {}), 501, 'NOT_IMPLEMENTED');
+    expectEnvelope(await client.post('/api/v1/attendance/check-in', {}), 401, 'UNAUTHENTICATED');
+  });
+
+  it.each([
+    '/departments',
+    '/employees',
+    '/employees/me',
+    '/shifts',
+    '/attendance/me/today',
+    '/attendance',
+    '/attendance/corrections',
+    '/dashboard/summary',
+    '/reports/attendance?from=2026-11-01&to=2026-11-30',
+    '/reports/working-hours?from=2026-11-01&to=2026-11-30',
+    '/reports/camera-health?from=2026-11-01&to=2026-11-30',
+  ])('workforce endpoint %s requires authentication (401)', async (path) => {
+    expectEnvelope(await supertest(app).get(`/api/v1${path}`), 401, 'UNAUTHENTICATED');
   });
 
   it('/internal/mediamtx is mounted outside /api/v1, without CSRF or cookie auth', async () => {

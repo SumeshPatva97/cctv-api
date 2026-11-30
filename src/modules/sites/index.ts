@@ -10,7 +10,7 @@ import {
 } from './sites.schema';
 
 const tags = ['Sites'];
-const readPermissions = ['sites:read', 'cameras:read', 'employees:read'];
+const readPermissions = ['sites:read', 'cameras:read', 'employees:read', 'users:read'];
 
 function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
@@ -19,7 +19,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
     tags,
     summary: 'List sites',
     description:
-      'Also readable with `cameras:read` / `employees:read` (pickers). Callers whose grants are all ' +
+      'Also readable with `cameras:read` / `employees:read` / `users:read` (pickers). Callers whose grants are all ' +
       'limited to sites only see those sites.',
     auth: 'session',
     permission: readPermissions,

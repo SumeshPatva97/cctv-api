@@ -9,13 +9,14 @@ import * as repository from './sites.repository';
 import type { CreateSiteBody, ListSitesQuery, SiteDto, UpdateSiteBody } from './sites.schema';
 
 /**
- * Reading sites is allowed with `sites:read` and — for pickers — with `cameras:read` or
- * `employees:read`. A caller whose grants are all limited to sites only sees those sites.
+ * Reading sites is allowed with `sites:read` and — for pickers — with `cameras:read`,
+ * `employees:read` or `users:read`. A caller whose grants are all limited to sites only sees those sites.
  */
 export const SITE_READ_PERMISSIONS: readonly PermissionKey[] = [
   'sites:read',
   'cameras:read',
   'employees:read',
+  'users:read',
 ];
 
 export function toSiteDto(site: Site): SiteDto {
