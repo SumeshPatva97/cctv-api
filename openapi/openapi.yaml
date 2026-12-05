@@ -884,6 +884,2407 @@ components:
         - requestId
         - ipAddress
         - createdAt
+    Department:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        siteId:
+          type: string
+          nullable: true
+          format: uuid
+        managerEmployeeId:
+          type: string
+          nullable: true
+          format: uuid
+        manager:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: string
+              format: uuid
+            firstName:
+              type: string
+            lastName:
+              type: string
+          required:
+            - id
+            - firstName
+            - lastName
+        employeeCount:
+          type: integer
+          description: Employees of the department with status ACTIVE
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - ARCHIVED
+        createdAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        updatedAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+      required:
+        - id
+        - name
+        - description
+        - siteId
+        - managerEmployeeId
+        - manager
+        - employeeCount
+        - status
+        - createdAt
+        - updatedAt
+    CreateDepartmentRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          nullable: true
+          maxLength: 500
+        siteId:
+          type: string
+          nullable: true
+          format: uuid
+        managerEmployeeId:
+          type: string
+          nullable: true
+          format: uuid
+      required:
+        - name
+      additionalProperties: false
+    UpdateDepartmentRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          nullable: true
+          maxLength: 500
+        siteId:
+          type: string
+          nullable: true
+          format: uuid
+        managerEmployeeId:
+          type: string
+          nullable: true
+          format: uuid
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - ARCHIVED
+      additionalProperties: false
+    Employee:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        employeeCode:
+          type: string
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+          nullable: true
+        phone:
+          type: string
+          nullable: true
+        jobTitle:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - INACTIVE
+            - TERMINATED
+        hireDate:
+          type: string
+          nullable: true
+          format: date
+          pattern: ^\d{4}-\d{2}-\d{2}$
+          example: 2026-11-30
+        terminationDate:
+          type: string
+          nullable: true
+          format: date
+          pattern: ^\d{4}-\d{2}-\d{2}$
+          example: 2026-11-30
+        departmentId:
+          type: string
+          nullable: true
+          format: uuid
+        department:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+          required:
+            - id
+            - name
+        managerId:
+          type: string
+          nullable: true
+          format: uuid
+        manager:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: string
+              format: uuid
+            firstName:
+              type: string
+            lastName:
+              type: string
+          required:
+            - id
+            - firstName
+            - lastName
+        siteId:
+          type: string
+          nullable: true
+          format: uuid
+        site:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+          required:
+            - id
+            - name
+        userId:
+          type: string
+          nullable: true
+          format: uuid
+        user:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: string
+              format: uuid
+            email:
+              type: string
+            status:
+              type: string
+              enum:
+                - ACTIVE
+                - DISABLED
+          required:
+            - id
+            - email
+            - status
+        currentShift:
+          type: object
+          nullable: true
+          properties:
+            assignmentId:
+              type: string
+              format: uuid
+            shiftId:
+              type: string
+              format: uuid
+            name:
+              type: string
+            startLocalTime:
+              type: string
+            endLocalTime:
+              type: string
+          required:
+            - assignmentId
+            - shiftId
+            - name
+            - startLocalTime
+            - endLocalTime
+          description: Assignment effective today (the employee's local date)
+        createdAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        updatedAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+      required:
+        - id
+        - employeeCode
+        - firstName
+        - lastName
+        - email
+        - phone
+        - jobTitle
+        - status
+        - hireDate
+        - terminationDate
+        - departmentId
+        - department
+        - managerId
+        - manager
+        - siteId
+        - site
+        - userId
+        - user
+        - currentShift
+        - createdAt
+        - updatedAt
+    CreateEmployeeRequest:
+      type: object
+      properties:
+        employeeCode:
+          type: string
+          minLength: 1
+          maxLength: 50
+          pattern: ^[A-Za-z0-9._-]+$
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+          nullable: true
+          minLength: 3
+          maxLength: 32
+          pattern: ^[0-9+()\-.\s]+$
+        jobTitle:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 150
+        departmentId:
+          type: string
+          nullable: true
+          format: uuid
+        managerId:
+          type: string
+          nullable: true
+          format: uuid
+        siteId:
+          type: string
+          nullable: true
+          format: uuid
+        hireDate:
+          type: string
+          nullable: true
+          format: date
+          pattern: ^\d{4}-\d{2}-\d{2}$
+          example: 2026-11-30
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - INACTIVE
+            - TERMINATED
+      required:
+        - employeeCode
+        - firstName
+        - lastName
+      additionalProperties: false
+    UpdateEmployeeRequest:
+      type: object
+      properties:
+        employeeCode:
+          type: string
+          minLength: 1
+          maxLength: 50
+          pattern: ^[A-Za-z0-9._-]+$
+        firstName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        lastName:
+          type: string
+          minLength: 1
+          maxLength: 100
+        email:
+          type: string
+          format: email
+        phone:
+          type: string
+          nullable: true
+          minLength: 3
+          maxLength: 32
+          pattern: ^[0-9+()\-.\s]+$
+        jobTitle:
+          type: string
+          nullable: true
+          minLength: 1
+          maxLength: 150
+        departmentId:
+          type: string
+          nullable: true
+          format: uuid
+        managerId:
+          type: string
+          nullable: true
+          format: uuid
+        siteId:
+          type: string
+          nullable: true
+          format: uuid
+        hireDate:
+          type: string
+          nullable: true
+          format: date
+          pattern: ^\d{4}-\d{2}-\d{2}$
+          example: 2026-11-30
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - INACTIVE
+            - TERMINATED
+        terminationDate:
+          type: string
+          nullable: true
+          format: date
+          pattern: ^\d{4}-\d{2}-\d{2}$
+          example: 2026-11-30
+        userId:
+          type: string
+          nullable: true
+          format: uuid
+          description: Link (uuid) or unlink (null) the login
+      additionalProperties: false
+    ShiftAssignment:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        employeeId:
+          type: string
+          format: uuid
+        shiftId:
+          type: string
+          format: uuid
+        shift:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            startLocalTime:
+              type: string
+            endLocalTime:
+              type: string
+          required:
+            - id
+            - name
+            - startLocalTime
+            - endLocalTime
+        effectiveFrom:
+          type: string
+          format: date
+          pattern: ^\d{4}-\d{2}-\d{2}$
+          example: 2026-11-30
+        effectiveTo:
+          type: string
+          nullable: true
+          format: date
+          pattern: ^\d{4}-\d{2}-\d{2}$
+          description: Inclusive last day; null = open-ended
+          example: 2026-11-30
+        createdAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+      required:
+        - id
+        - employeeId
+        - shiftId
+        - shift
+        - effectiveFrom
+        - effectiveTo
+        - createdAt
+    CreateShiftAssignmentRequest:
+      type: object
+      properties:
+        shiftId:
+          type: string
+          format: uuid
+        effectiveFrom:
+          type: string
+          format: date
+          pattern: ^\d{4}-\d{2}-\d{2}$
+          example: 2026-11-30
+        effectiveTo:
+          type: string
+          nullable: true
+          format: date
+          pattern: ^\d{4}-\d{2}-\d{2}$
+          example: 2026-11-30
+      required:
+        - shiftId
+        - effectiveFrom
+      additionalProperties: false
+    BreakPolicy:
+      type: object
+      properties:
+        paidBreakTypes:
+          type: array
+          items:
+            type: string
+            enum:
+              - MEAL
+              - REST
+              - OTHER
+        paidBreakMinutesCap:
+          type: integer
+          nullable: true
+      required:
+        - paidBreakTypes
+        - paidBreakMinutesCap
+    Shift:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        startLocalTime:
+          type: string
+          example: 09:00
+        endLocalTime:
+          type: string
+          example: 18:00
+        isOvernight:
+          type: boolean
+          description: "end <= start: the shift ends on the next local day"
+        workDays:
+          type: array
+          items:
+            type: integer
+          description: ISO weekdays, 1 = Monday … 7 = Sunday
+        lateGraceMinutes:
+          type: integer
+        breakPolicy:
+          $ref: "#/components/schemas/BreakPolicy"
+        scheduledMinutes:
+          type: integer
+        assignedEmployeeCount:
+          type: integer
+          description: Employees whose assignment to this shift is effective today
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - ARCHIVED
+        createdAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        updatedAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+      required:
+        - id
+        - name
+        - startLocalTime
+        - endLocalTime
+        - isOvernight
+        - workDays
+        - lateGraceMinutes
+        - breakPolicy
+        - scheduledMinutes
+        - assignedEmployeeCount
+        - status
+        - createdAt
+        - updatedAt
+    CreateShiftRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        startLocalTime:
+          type: string
+          pattern: ^([01]\d|2[0-3]):[0-5]\d$
+          example: 09:00
+        endLocalTime:
+          type: string
+          pattern: ^([01]\d|2[0-3]):[0-5]\d$
+          example: 09:00
+        workDays:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+            maximum: 7
+          example:
+            - 1
+            - 2
+            - 3
+            - 4
+            - 5
+        lateGraceMinutes:
+          type: integer
+          minimum: 0
+          maximum: 240
+        breakPolicy:
+          type: object
+          properties:
+            paidBreakTypes:
+              type: array
+              items:
+                type: string
+                enum:
+                  - MEAL
+                  - REST
+                  - OTHER
+              maxItems: 3
+            paidBreakMinutesCap:
+              type: integer
+              nullable: true
+              minimum: 0
+              maximum: 1440
+          required:
+            - paidBreakTypes
+            - paidBreakMinutesCap
+          additionalProperties: false
+      required:
+        - name
+        - startLocalTime
+        - endLocalTime
+        - workDays
+      additionalProperties: false
+    UpdateShiftRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        startLocalTime:
+          type: string
+          pattern: ^([01]\d|2[0-3]):[0-5]\d$
+          example: 09:00
+        endLocalTime:
+          type: string
+          pattern: ^([01]\d|2[0-3]):[0-5]\d$
+          example: 09:00
+        workDays:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+            maximum: 7
+          example:
+            - 1
+            - 2
+            - 3
+            - 4
+            - 5
+        lateGraceMinutes:
+          type: integer
+          minimum: 0
+          maximum: 240
+        breakPolicy:
+          type: object
+          properties:
+            paidBreakTypes:
+              type: array
+              items:
+                type: string
+                enum:
+                  - MEAL
+                  - REST
+                  - OTHER
+              maxItems: 3
+            paidBreakMinutesCap:
+              type: integer
+              nullable: true
+              minimum: 0
+              maximum: 1440
+          required:
+            - paidBreakTypes
+            - paidBreakMinutesCap
+          additionalProperties: false
+        status:
+          type: string
+          enum:
+            - ACTIVE
+            - ARCHIVED
+      additionalProperties: false
+    AttendanceDay:
+      type: object
+      nullable: true
+      properties:
+        id:
+          type: string
+          format: uuid
+        employeeId:
+          type: string
+          format: uuid
+        employee:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            employeeCode:
+              type: string
+            firstName:
+              type: string
+            lastName:
+              type: string
+            departmentId:
+              type: string
+              nullable: true
+              format: uuid
+            departmentName:
+              type: string
+              nullable: true
+          required:
+            - id
+            - employeeCode
+            - firstName
+            - lastName
+            - departmentId
+            - departmentName
+        localWorkDate:
+          type: string
+          format: date
+          pattern: ^\d{4}-\d{2}-\d{2}$
+          example: 2026-11-30
+        timezone:
+          type: string
+        shift:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            startLocalTime:
+              type: string
+            endLocalTime:
+              type: string
+          required:
+            - id
+            - name
+            - startLocalTime
+            - endLocalTime
+        status:
+          type: string
+          enum:
+            - IN_PROGRESS
+            - COMPLETED
+        firstCheckInAt:
+          type: string
+          nullable: true
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        lastCheckOutAt:
+          type: string
+          nullable: true
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        isLate:
+          type: boolean
+        lateMinutes:
+          type: integer
+        grossWorkSeconds:
+          type: integer
+        breakSeconds:
+          type: integer
+        deductedBreakSeconds:
+          type: integer
+        netWorkSeconds:
+          type: integer
+        flaggedForReview:
+          type: boolean
+        flagReason:
+          type: string
+          nullable: true
+        hasAdjustments:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        updatedAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+      required:
+        - id
+        - employeeId
+        - employee
+        - localWorkDate
+        - timezone
+        - shift
+        - status
+        - firstCheckInAt
+        - lastCheckOutAt
+        - isLate
+        - lateMinutes
+        - grossWorkSeconds
+        - breakSeconds
+        - deductedBreakSeconds
+        - netWorkSeconds
+        - flaggedForReview
+        - flagReason
+        - hasAdjustments
+        - createdAt
+        - updatedAt
+      description: Stored totals (completed sessions only); the live* fields include the running session
+    Break:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        workSessionId:
+          type: string
+          format: uuid
+        breakType:
+          type: string
+          enum:
+            - MEAL
+            - REST
+            - OTHER
+        startedAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        endedAt:
+          type: string
+          nullable: true
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        durationSeconds:
+          type: integer
+          nullable: true
+      required:
+        - id
+        - workSessionId
+        - breakType
+        - startedAt
+        - endedAt
+        - durationSeconds
+    WorkSession:
+      type: object
+      nullable: true
+      properties:
+        id:
+          type: string
+          format: uuid
+        startedAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        endedAt:
+          type: string
+          nullable: true
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        source:
+          type: string
+          enum:
+            - EMPLOYEE_MANUAL
+            - ADMIN_MANUAL
+            - SYSTEM
+        siteId:
+          type: string
+          nullable: true
+          format: uuid
+        voidedAt:
+          type: string
+          nullable: true
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        durationSeconds:
+          type: integer
+          nullable: true
+        breaks:
+          type: array
+          items:
+            $ref: "#/components/schemas/Break"
+      required:
+        - id
+        - startedAt
+        - endedAt
+        - source
+        - siteId
+        - voidedAt
+        - durationSeconds
+        - breaks
+    AttendanceToday:
+      type: object
+      properties:
+        state:
+          type: string
+          enum:
+            - NOT_STARTED
+            - WORKING
+            - ON_BREAK
+            - COMPLETED
+        serverTime:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        timezone:
+          type: string
+        localDate:
+          type: string
+          format: date
+          pattern: ^\d{4}-\d{2}-\d{2}$
+          description: The work date the current state refers to
+          example: 2026-11-30
+        shift:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+            startLocalTime:
+              type: string
+            endLocalTime:
+              type: string
+            lateGraceMinutes:
+              type: integer
+          required:
+            - id
+            - name
+            - startLocalTime
+            - endLocalTime
+            - lateGraceMinutes
+        day:
+          $ref: "#/components/schemas/AttendanceDay"
+        openSession:
+          $ref: "#/components/schemas/WorkSession"
+        openBreak:
+          allOf:
+            - $ref: "#/components/schemas/Break"
+            - nullable: true
+        liveGrossWorkSeconds:
+          type: integer
+        liveBreakSeconds:
+          type: integer
+        liveNetWorkSeconds:
+          type: integer
+        allowedActions:
+          type: array
+          items:
+            type: string
+            enum:
+              - CHECK_IN
+              - CHECK_OUT
+              - BREAK_START
+              - BREAK_END
+      required:
+        - state
+        - serverTime
+        - timezone
+        - localDate
+        - shift
+        - day
+        - openSession
+        - openBreak
+        - liveGrossWorkSeconds
+        - liveBreakSeconds
+        - liveNetWorkSeconds
+        - allowedActions
+    AttendanceSummary:
+      type: object
+      properties:
+        from:
+          type: string
+          format: date
+          pattern: ^\d{4}-\d{2}-\d{2}$
+          example: 2026-11-30
+        to:
+          type: string
+          format: date
+          pattern: ^\d{4}-\d{2}-\d{2}$
+          example: 2026-11-30
+        daysWorked:
+          type: integer
+        lateDays:
+          type: integer
+        grossWorkSeconds:
+          type: integer
+        breakSeconds:
+          type: integer
+        netWorkSeconds:
+          type: integer
+        scheduledSeconds:
+          type: integer
+        days:
+          type: array
+          items:
+            type: object
+            properties:
+              localWorkDate:
+                type: string
+                format: date
+                pattern: ^\d{4}-\d{2}-\d{2}$
+                example: 2026-11-30
+              netWorkSeconds:
+                type: integer
+              isLate:
+                type: boolean
+              status:
+                type: string
+                enum:
+                  - IN_PROGRESS
+                  - COMPLETED
+            required:
+              - localWorkDate
+              - netWorkSeconds
+              - isLate
+              - status
+      required:
+        - from
+        - to
+        - daysWorked
+        - lateDays
+        - grossWorkSeconds
+        - breakSeconds
+        - netWorkSeconds
+        - scheduledSeconds
+        - days
+    CheckInRequest:
+      type: object
+      properties:
+        clientTime:
+          type: string
+          description: Client clock at the time of the action. Stored as context only; the server clock is authoritative.
+          format: date-time
+          example: 2026-11-30T03:30:00.000Z
+        siteId:
+          type: string
+          format: uuid
+        note:
+          type: string
+          minLength: 1
+          maxLength: 500
+      additionalProperties: false
+    CheckOutRequest:
+      type: object
+      properties:
+        clientTime:
+          type: string
+          description: Client clock at the time of the action. Stored as context only; the server clock is authoritative.
+          format: date-time
+          example: 2026-11-30T03:30:00.000Z
+        note:
+          type: string
+          minLength: 1
+          maxLength: 500
+      additionalProperties: false
+    BreakStartRequest:
+      type: object
+      properties:
+        breakType:
+          type: string
+          enum:
+            - MEAL
+            - REST
+            - OTHER
+          default: REST
+        clientTime:
+          type: string
+          description: Client clock at the time of the action. Stored as context only; the server clock is authoritative.
+          format: date-time
+          example: 2026-11-30T03:30:00.000Z
+      additionalProperties: false
+    BreakEndRequest:
+      type: object
+      properties:
+        clientTime:
+          type: string
+          description: Client clock at the time of the action. Stored as context only; the server clock is authoritative.
+          format: date-time
+          example: 2026-11-30T03:30:00.000Z
+      additionalProperties: false
+    AttendanceEvent:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        eventType:
+          type: string
+          enum:
+            - CHECK_IN
+            - CHECK_OUT
+            - BREAK_START
+            - BREAK_END
+            - ADMIN_ADJUSTMENT
+        occurredAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        receivedAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        clientReportedAt:
+          type: string
+          nullable: true
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        source:
+          type: string
+          enum:
+            - EMPLOYEE_MANUAL
+            - ADMIN_MANUAL
+            - SYSTEM
+        actor:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: string
+              format: uuid
+            fullName:
+              type: string
+          required:
+            - id
+            - fullName
+        note:
+          type: string
+          nullable: true
+        metadata:
+          nullable: true
+      required:
+        - id
+        - eventType
+        - occurredAt
+        - receivedAt
+        - clientReportedAt
+        - source
+        - actor
+        - note
+    CorrectionChange:
+      oneOf:
+        - type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - ADD_SESSION
+            startedAt:
+              type: string
+              format: date-time
+              example: 2026-11-30T08:30:00.000Z
+            endedAt:
+              type: string
+              format: date-time
+              example: 2026-11-30T08:30:00.000Z
+          required:
+            - type
+            - startedAt
+            - endedAt
+        - type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - EDIT_SESSION
+            workSessionId:
+              type: string
+              format: uuid
+            startedAt:
+              type: string
+              format: date-time
+              example: 2026-11-30T08:30:00.000Z
+            endedAt:
+              type: string
+              format: date-time
+              example: 2026-11-30T08:30:00.000Z
+          required:
+            - type
+            - workSessionId
+        - type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - VOID_SESSION
+            workSessionId:
+              type: string
+              format: uuid
+          required:
+            - type
+            - workSessionId
+        - type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - EDIT_BREAK
+            breakId:
+              type: string
+              format: uuid
+            startedAt:
+              type: string
+              format: date-time
+              example: 2026-11-30T08:30:00.000Z
+            endedAt:
+              type: string
+              format: date-time
+              example: 2026-11-30T08:30:00.000Z
+          required:
+            - type
+            - breakId
+    CorrectionRequest:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        employeeId:
+          type: string
+          format: uuid
+        employee:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            employeeCode:
+              type: string
+            firstName:
+              type: string
+            lastName:
+              type: string
+          required:
+            - id
+            - employeeCode
+            - firstName
+            - lastName
+        attendanceDayId:
+          type: string
+          nullable: true
+          format: uuid
+        localWorkDate:
+          type: string
+          format: date
+          pattern: ^\d{4}-\d{2}-\d{2}$
+          example: 2026-11-30
+        type:
+          type: string
+          enum:
+            - ADD_SESSION
+            - EDIT_SESSION
+            - VOID_SESSION
+            - EDIT_BREAK
+        requestedChange:
+          $ref: "#/components/schemas/CorrectionChange"
+        reason:
+          type: string
+        status:
+          type: string
+          enum:
+            - PENDING
+            - APPROVED
+            - REJECTED
+            - CANCELLED
+        requestedBy:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            fullName:
+              type: string
+          required:
+            - id
+            - fullName
+        reviewedBy:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: string
+              format: uuid
+            fullName:
+              type: string
+          required:
+            - id
+            - fullName
+        reviewedAt:
+          type: string
+          nullable: true
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        reviewNote:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        updatedAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+      required:
+        - id
+        - employeeId
+        - employee
+        - attendanceDayId
+        - localWorkDate
+        - type
+        - requestedChange
+        - reason
+        - status
+        - requestedBy
+        - reviewedBy
+        - reviewedAt
+        - reviewNote
+        - createdAt
+        - updatedAt
+    AttendanceDayDetail:
+      allOf:
+        - $ref: "#/components/schemas/AttendanceDay"
+        - type: object
+          properties:
+            sessions:
+              type: array
+              items:
+                $ref: "#/components/schemas/WorkSession"
+            events:
+              type: array
+              items:
+                $ref: "#/components/schemas/AttendanceEvent"
+            corrections:
+              type: array
+              items:
+                $ref: "#/components/schemas/CorrectionRequest"
+          required:
+            - sessions
+            - events
+            - corrections
+    CorrectionChangeRequest:
+      oneOf:
+        - type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - ADD_SESSION
+            startedAt:
+              type: string
+              format: date-time
+              example: 2026-11-30T03:30:00.000Z
+            endedAt:
+              type: string
+              format: date-time
+              example: 2026-11-30T03:30:00.000Z
+          required:
+            - type
+            - startedAt
+            - endedAt
+          additionalProperties: false
+        - type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - EDIT_SESSION
+            workSessionId:
+              type: string
+              format: uuid
+            startedAt:
+              type: string
+              format: date-time
+              example: 2026-11-30T03:30:00.000Z
+            endedAt:
+              type: string
+              format: date-time
+              example: 2026-11-30T03:30:00.000Z
+          required:
+            - type
+            - workSessionId
+          additionalProperties: false
+        - type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - VOID_SESSION
+            workSessionId:
+              type: string
+              format: uuid
+          required:
+            - type
+            - workSessionId
+          additionalProperties: false
+        - type: object
+          properties:
+            type:
+              type: string
+              enum:
+                - EDIT_BREAK
+            breakId:
+              type: string
+              format: uuid
+            startedAt:
+              type: string
+              format: date-time
+              example: 2026-11-30T03:30:00.000Z
+            endedAt:
+              type: string
+              format: date-time
+              example: 2026-11-30T03:30:00.000Z
+          required:
+            - type
+            - breakId
+          additionalProperties: false
+    AttendanceAdjustmentRequest:
+      type: object
+      properties:
+        employeeId:
+          type: string
+          format: uuid
+        change:
+          $ref: "#/components/schemas/CorrectionChangeRequest"
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 500
+      required:
+        - employeeId
+        - change
+        - reason
+      additionalProperties: false
+    CreateCorrectionRequest:
+      type: object
+      properties:
+        localWorkDate:
+          type: string
+          format: date
+          pattern: ^\d{4}-\d{2}-\d{2}$
+          example: 2026-11-30
+        change:
+          $ref: "#/components/schemas/CorrectionChangeRequest"
+        reason:
+          type: string
+          minLength: 5
+          maxLength: 500
+      required:
+        - localWorkDate
+        - change
+        - reason
+      additionalProperties: false
+    ApproveCorrectionRequest:
+      type: object
+      properties:
+        note:
+          type: string
+          minLength: 1
+          maxLength: 500
+      additionalProperties: false
+    RejectCorrectionRequest:
+      type: object
+      properties:
+        note:
+          type: string
+          minLength: 1
+          maxLength: 500
+      required:
+        - note
+      additionalProperties: false
+    DashboardSummary:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+          pattern: ^\d{4}-\d{2}-\d{2}$
+          example: 2026-11-30
+        timezone:
+          type: string
+        generatedAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        attendance:
+          type: object
+          nullable: true
+          properties:
+            scheduled:
+              type: integer
+            present:
+              type: integer
+              description: Employees with a check-in on the date (includes late)
+            absent:
+              type: integer
+            late:
+              type: integer
+            onBreak:
+              type: integer
+            working:
+              type: integer
+            completed:
+              type: integer
+            activeEmployees:
+              type: integer
+          required:
+            - scheduled
+            - present
+            - absent
+            - late
+            - onBreak
+            - working
+            - completed
+            - activeEmployees
+          description: null without `attendance:read`
+        cameras:
+          type: object
+          nullable: true
+          properties:
+            total:
+              type: integer
+            online:
+              type: integer
+            offline:
+              type: integer
+            error:
+              type: integer
+            disabled:
+              type: integer
+            pending:
+              type: integer
+          required:
+            - total
+            - online
+            - offline
+            - error
+            - disabled
+            - pending
+          description: null without `cameras:read`
+        trend:
+          type: array
+          nullable: true
+          items:
+            type: object
+            properties:
+              date:
+                type: string
+                format: date
+                pattern: ^\d{4}-\d{2}-\d{2}$
+                example: 2026-11-30
+              present:
+                type: integer
+              late:
+                type: integer
+              absent:
+                type: integer
+            required:
+              - date
+              - present
+              - late
+              - absent
+          description: Last 14 days ending on `date`; null without `attendance:read`
+        exceptions:
+          type: array
+          nullable: true
+          items:
+            type: object
+            properties:
+              attendanceDayId:
+                type: string
+                nullable: true
+                format: uuid
+              employeeId:
+                type: string
+                format: uuid
+              employeeName:
+                type: string
+              type:
+                type: string
+                enum:
+                  - LATE
+                  - ABSENT
+                  - FLAGGED
+                  - MISSING_CHECK_OUT
+              detail:
+                type: string
+            required:
+              - attendanceDayId
+              - employeeId
+              - employeeName
+              - type
+              - detail
+          description: At most 20; null without `attendance:read`
+        pendingCorrections:
+          type: integer
+          nullable: true
+          description: null without `corrections:review`
+        recentActivity:
+          type: array
+          nullable: true
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              action:
+                type: string
+              entityType:
+                type: string
+              entityId:
+                type: string
+                nullable: true
+              actorName:
+                type: string
+                nullable: true
+              createdAt:
+                type: string
+                format: date-time
+                example: 2026-11-30T08:30:00.000Z
+            required:
+              - id
+              - action
+              - entityType
+              - entityId
+              - actorName
+              - createdAt
+          description: Last 10 audit entries; null without `audit:read`
+      required:
+        - date
+        - timezone
+        - generatedAt
+        - attendance
+        - cameras
+        - trend
+        - exceptions
+        - pendingCorrections
+        - recentActivity
+    AttendanceReportRow:
+      type: object
+      properties:
+        localWorkDate:
+          type: string
+          format: date
+          pattern: ^\d{4}-\d{2}-\d{2}$
+          example: 2026-11-30
+        employeeId:
+          type: string
+          format: uuid
+        employeeCode:
+          type: string
+        employeeName:
+          type: string
+        departmentName:
+          type: string
+          nullable: true
+        shiftName:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum:
+            - PRESENT
+            - LATE
+            - ABSENT
+            - IN_PROGRESS
+        firstCheckInAt:
+          type: string
+          nullable: true
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        lastCheckOutAt:
+          type: string
+          nullable: true
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        lateMinutes:
+          type: integer
+        grossWorkSeconds:
+          type: integer
+        breakSeconds:
+          type: integer
+        netWorkSeconds:
+          type: integer
+        hasAdjustments:
+          type: boolean
+      required:
+        - localWorkDate
+        - employeeId
+        - employeeCode
+        - employeeName
+        - departmentName
+        - shiftName
+        - status
+        - firstCheckInAt
+        - lastCheckOutAt
+        - lateMinutes
+        - grossWorkSeconds
+        - breakSeconds
+        - netWorkSeconds
+        - hasAdjustments
+    AttendanceReportMeta:
+      type: object
+      properties:
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        total:
+          type: integer
+        totalPages:
+          type: integer
+        summary:
+          type: object
+          properties:
+            present:
+              type: integer
+              description: Attended days — includes late days
+            late:
+              type: integer
+            absent:
+              type: integer
+            totalNetWorkSeconds:
+              type: integer
+          required:
+            - present
+            - late
+            - absent
+            - totalNetWorkSeconds
+      required:
+        - page
+        - pageSize
+        - total
+        - totalPages
+        - summary
+    WorkingHoursReportRow:
+      type: object
+      properties:
+        employeeId:
+          type: string
+          format: uuid
+        employeeCode:
+          type: string
+        employeeName:
+          type: string
+        departmentName:
+          type: string
+          nullable: true
+        daysScheduled:
+          type: integer
+        daysWorked:
+          type: integer
+        daysAbsent:
+          type: integer
+        lateDays:
+          type: integer
+        grossWorkSeconds:
+          type: integer
+        breakSeconds:
+          type: integer
+        netWorkSeconds:
+          type: integer
+        scheduledSeconds:
+          type: integer
+        overtimeSeconds:
+          type: integer
+        averageNetSecondsPerDay:
+          type: integer
+      required:
+        - employeeId
+        - employeeCode
+        - employeeName
+        - departmentName
+        - daysScheduled
+        - daysWorked
+        - daysAbsent
+        - lateDays
+        - grossWorkSeconds
+        - breakSeconds
+        - netWorkSeconds
+        - scheduledSeconds
+        - overtimeSeconds
+        - averageNetSecondsPerDay
+    CameraHealthReportRow:
+      type: object
+      properties:
+        cameraId:
+          type: string
+          format: uuid
+        cameraName:
+          type: string
+        siteName:
+          type: string
+        status:
+          type: string
+          enum:
+            - PENDING
+            - CONFIGURING
+            - ONLINE
+            - OFFLINE
+            - ERROR
+            - DISABLED
+        checks:
+          type: integer
+        onlineChecks:
+          type: integer
+        offlineChecks:
+          type: integer
+        errorChecks:
+          type: integer
+        uptimePercent:
+          type: number
+          nullable: true
+          description: null when there were no checks in the range
+        lastHealthCheckAt:
+          type: string
+          nullable: true
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        lastOnlineAt:
+          type: string
+          nullable: true
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+      required:
+        - cameraId
+        - cameraName
+        - siteName
+        - status
+        - checks
+        - onlineChecks
+        - offlineChecks
+        - errorChecks
+        - uptimePercent
+        - lastHealthCheckAt
+        - lastOnlineAt
+    ReportExportRequest:
+      oneOf:
+        - type: object
+          properties:
+            report:
+              type: string
+              enum:
+                - attendance
+            filters:
+              type: object
+              properties:
+                from:
+                  type: string
+                  example: 2026-11-30
+                to:
+                  type: string
+                  example: 2026-11-30
+                employeeId:
+                  type: string
+                  format: uuid
+                departmentId:
+                  type: string
+                  format: uuid
+                siteId:
+                  type: string
+                  format: uuid
+                status:
+                  type: string
+                  enum:
+                    - PRESENT
+                    - LATE
+                    - ABSENT
+                  description: PRESENT also matches on-time days still in progress. Ignored by the working-hours report.
+              required:
+                - from
+                - to
+              additionalProperties: false
+          required:
+            - report
+            - filters
+          additionalProperties: false
+        - type: object
+          properties:
+            report:
+              type: string
+              enum:
+                - working-hours
+            filters:
+              type: object
+              properties:
+                from:
+                  type: string
+                  example: 2026-11-30
+                to:
+                  type: string
+                  example: 2026-11-30
+                employeeId:
+                  type: string
+                  format: uuid
+                departmentId:
+                  type: string
+                  format: uuid
+                siteId:
+                  type: string
+                  format: uuid
+                status:
+                  type: string
+                  enum:
+                    - PRESENT
+                    - LATE
+                    - ABSENT
+                  description: PRESENT also matches on-time days still in progress. Ignored by the working-hours report.
+              required:
+                - from
+                - to
+              additionalProperties: false
+          required:
+            - report
+            - filters
+          additionalProperties: false
+        - type: object
+          properties:
+            report:
+              type: string
+              enum:
+                - camera-health
+            filters:
+              type: object
+              properties:
+                from:
+                  type: string
+                  example: 2026-11-30
+                to:
+                  type: string
+                  example: 2026-11-30
+                siteId:
+                  type: string
+                  format: uuid
+              required:
+                - from
+                - to
+              additionalProperties: false
+          required:
+            - report
+            - filters
+          additionalProperties: false
+    Camera:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        location:
+          type: string
+          nullable: true
+        siteId:
+          type: string
+          format: uuid
+        site:
+          type: object
+          properties:
+            id:
+              type: string
+              format: uuid
+            name:
+              type: string
+          required:
+            - id
+            - name
+        type:
+          type: string
+          enum:
+            - IP_CAMERA
+            - NVR_CHANNEL
+        provider:
+          type: string
+          enum:
+            - GENERIC_RTSP
+        status:
+          type: string
+          enum:
+            - PENDING
+            - CONFIGURING
+            - ONLINE
+            - OFFLINE
+            - ERROR
+            - DISABLED
+        lastHealthStatus:
+          type: string
+          nullable: true
+          enum:
+            - ONLINE
+            - OFFLINE
+            - ERROR
+        lastHealthCheckAt:
+          type: string
+          nullable: true
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        lastOnlineAt:
+          type: string
+          nullable: true
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        canViewLive:
+          type: boolean
+        canManage:
+          type: boolean
+        connection:
+          type: object
+          properties:
+            host:
+              type: string
+            port:
+              type: integer
+            transport:
+              type: string
+              enum:
+                - TCP
+                - UDP
+            hasCredentials:
+              type: boolean
+          required:
+            - host
+            - port
+            - transport
+            - hasCredentials
+          description: Only for callers who can manage this camera. Never contains the username, password, RTSP path or URL.
+        createdAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        updatedAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+      required:
+        - id
+        - name
+        - description
+        - location
+        - siteId
+        - site
+        - type
+        - provider
+        - status
+        - lastHealthStatus
+        - lastHealthCheckAt
+        - lastOnlineAt
+        - canViewLive
+        - canManage
+        - createdAt
+        - updatedAt
+    CreateCameraRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        siteId:
+          type: string
+          format: uuid
+        description:
+          type: string
+          nullable: true
+          maxLength: 2000
+        location:
+          type: string
+          nullable: true
+          maxLength: 500
+        type:
+          type: string
+          enum:
+            - IP_CAMERA
+            - NVR_CHANNEL
+        host:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: 192.168.10.21
+        port:
+          type: integer
+          minimum: 1
+          maximum: 65535
+          example: 554
+        transport:
+          type: string
+          enum:
+            - TCP
+            - UDP
+        rtspPath:
+          type: string
+          maxLength: 512
+          pattern: ^\/[^\s\u0000-\u001f\u007f]*$
+          example: /Streaming/Channels/101
+        username:
+          type: string
+          nullable: true
+          maxLength: 128
+          pattern: ^[^\u0000-\u001f\u007f]*$
+        password:
+          type: string
+          nullable: true
+          maxLength: 128
+          format: password
+          pattern: ^[^\u0000-\u001f\u007f]*$
+      required:
+        - name
+        - siteId
+        - host
+        - rtspPath
+      additionalProperties: false
+    UpdateCameraRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        siteId:
+          type: string
+          format: uuid
+        description:
+          type: string
+          nullable: true
+          maxLength: 2000
+        location:
+          type: string
+          nullable: true
+          maxLength: 500
+        type:
+          type: string
+          enum:
+            - IP_CAMERA
+            - NVR_CHANNEL
+        host:
+          type: string
+          minLength: 1
+          maxLength: 255
+          example: 192.168.10.21
+        port:
+          type: integer
+          minimum: 1
+          maximum: 65535
+          example: 554
+        transport:
+          type: string
+          enum:
+            - TCP
+            - UDP
+        rtspPath:
+          type: string
+          maxLength: 512
+          pattern: ^\/[^\s\u0000-\u001f\u007f]*$
+          example: /Streaming/Channels/101
+        username:
+          type: string
+          nullable: true
+          maxLength: 128
+          pattern: ^[^\u0000-\u001f\u007f]*$
+          description: null removes the stored username
+        password:
+          type: string
+          nullable: true
+          maxLength: 128
+          format: password
+          pattern: ^[^\u0000-\u001f\u007f]*$
+          description: Omit to keep the stored password; null removes it
+        status:
+          type: string
+          enum:
+            - DISABLED
+            - PENDING
+          description: "`DISABLED` disables the camera; `PENDING` re-enables it (re-provisioned)"
+      additionalProperties: false
+    ConnectionTestResult:
+      type: object
+      properties:
+        ok:
+          type: boolean
+        status:
+          type: string
+          enum:
+            - ONLINE
+            - OFFLINE
+            - ERROR
+        code:
+          type: string
+          enum:
+            - OK
+            - UNREACHABLE
+            - TIMEOUT
+            - AUTH_FAILED
+            - STREAM_NOT_FOUND
+            - UNSUPPORTED_CODEC
+            - TARGET_NOT_ALLOWED
+            - GATEWAY_UNAVAILABLE
+            - UNKNOWN
+        message:
+          type: string
+          description: Fixed text per code; never echoes credentials, hosts or URLs
+        latencyMs:
+          type: integer
+          nullable: true
+        checkedAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+      required:
+        - ok
+        - status
+        - code
+        - message
+        - latencyMs
+        - checkedAt
+    CameraHealth:
+      type: object
+      properties:
+        cameraId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - PENDING
+            - CONFIGURING
+            - ONLINE
+            - OFFLINE
+            - ERROR
+            - DISABLED
+        lastHealthStatus:
+          type: string
+          nullable: true
+          enum:
+            - ONLINE
+            - OFFLINE
+            - ERROR
+        lastHealthCheckAt:
+          type: string
+          nullable: true
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        lastOnlineAt:
+          type: string
+          nullable: true
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        recent:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                format: uuid
+              status:
+                type: string
+                enum:
+                  - ONLINE
+                  - OFFLINE
+                  - ERROR
+              source:
+                type: string
+                enum:
+                  - SCHEDULED
+                  - MANUAL_TEST
+                  - GATEWAY
+              checkedAt:
+                type: string
+                format: date-time
+                example: 2026-11-30T08:30:00.000Z
+              details:
+                type: object
+                nullable: true
+                properties:
+                  code:
+                    type: string
+                  message:
+                    type: string
+                  latencyMs:
+                    type: integer
+                required:
+                  - code
+                  - message
+            required:
+              - id
+              - status
+              - source
+              - checkedAt
+              - details
+          description: Last 20 health events, newest first
+      required:
+        - cameraId
+        - status
+        - lastHealthStatus
+        - lastHealthCheckAt
+        - lastOnlineAt
+        - recent
+    CameraAssignment:
+      type: object
+      properties:
+        userId:
+          type: string
+          format: uuid
+        fullName:
+          type: string
+        email:
+          type: string
+          format: email
+          example: person@example.com
+      required:
+        - userId
+        - fullName
+        - email
+    ReplaceCameraAssignmentsRequest:
+      type: object
+      properties:
+        userIds:
+          type: array
+          items:
+            type: string
+            format: uuid
+          maxItems: 500
+      required:
+        - userIds
+      additionalProperties: false
+    StreamSession:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        cameraId:
+          type: string
+          format: uuid
+        protocol:
+          type: string
+          enum:
+            - WHEP
+        whepUrl:
+          type: string
+          format: uri
+          description: POST the SDP offer to exactly this URL (it carries the session id the gateway checks)
+          example: https://stream.example.com/cam_0123456789abcdef0123456789abcdef/whep?sid=6f1c1c9e-3b0a-4e58-9a51-2b8f4f0f9a11
+        token:
+          type: string
+          description: Opaque bearer token for the WHEP request. Shown once; only its hash is stored.
+        expiresAt:
+          type: string
+          format: date-time
+          example: 2026-11-30T08:30:00.000Z
+        iceServers:
+          type: array
+          items:
+            type: object
+            properties:
+              urls:
+                type: array
+                items:
+                  type: string
+              username:
+                type: string
+              credential:
+                type: string
+            required:
+              - urls
+      required:
+        - sessionId
+        - cameraId
+        - protocol
+        - whepUrl
+        - token
+        - expiresAt
+        - iceServers
+    MediaMtxAuthResponse:
+      type: object
+      properties:
+        expireAt:
+          type: string
+          format: date-time
+          description: "Present for an allowed viewer: the gateway closes the session at this instant"
+          example: 2026-11-30T08:30:00.000Z
+    MediaMtxAuthRequest:
+      type: object
+      properties:
+        ip:
+          type: string
+          maxLength: 100
+        user:
+          type: string
+          maxLength: 512
+        password:
+          type: string
+          maxLength: 4096
+        token:
+          type: string
+          maxLength: 4096
+        action:
+          type: string
+          maxLength: 32
+        path:
+          type: string
+          maxLength: 512
+        protocol:
+          type: string
+          maxLength: 32
+        id:
+          type: string
+          nullable: true
+          maxLength: 64
+        query:
+          type: string
+          maxLength: 2048
+        userAgent:
+          type: string
+          maxLength: 2048
+      required:
+        - action
   parameters: {}
 paths:
   /health/live:
@@ -1516,9 +3917,9 @@ paths:
         - Sites
       summary: List sites
       description: |-
-        Also readable with `cameras:read` / `employees:read` (pickers). Callers whose grants are all limited to sites only see those sites.
+        Also readable with `cameras:read` / `employees:read` / `users:read` (pickers). Callers whose grants are all limited to sites only see those sites.
 
-        **Permission:** `sites:read` or `cameras:read` or `employees:read`
+        **Permission:** `sites:read` or `cameras:read` or `employees:read` or `users:read`
       security:
         - accessCookie: []
       parameters:
@@ -1670,7 +4071,7 @@ paths:
       tags:
         - Sites
       summary: Get a site
-      description: "**Permission:** `sites:read` or `cameras:read` or `employees:read`"
+      description: "**Permission:** `sites:read` or `cameras:read` or `employees:read` or `users:read`"
       security:
         - accessCookie: []
       parameters:
@@ -2777,6 +5178,3728 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "403":
           description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/departments:
+    get:
+      tags:
+        - Departments
+      summary: List departments
+      description: |-
+        Also readable with `employees:read` (department picker).
+
+        **Permission:** `departments:read` or `employees:read`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 1
+            example: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+            example: 20
+          required: false
+          name: pageSize
+          in: query
+        - schema:
+            type: string
+            description: 'Sort as "field:asc|desc". Allowed fields: name, createdAt'
+            example: name:asc
+          required: false
+          name: sort
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+          required: false
+          name: q
+          in: query
+        - schema:
+            type: string
+            enum:
+              - ACTIVE
+              - ARCHIVED
+          required: false
+          name: status
+          in: query
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: siteId
+          in: query
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Department"
+                  meta:
+                    $ref: "#/components/schemas/PaginationMeta"
+                required:
+                  - data
+                  - meta
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+        - Departments
+      summary: Create a department
+      description: "**Permission:** `departments:manage`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDepartmentRequest"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Department"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unprocessable — `UNPROCESSABLE`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/departments/{departmentId}:
+    get:
+      tags:
+        - Departments
+      summary: Get a department
+      description: "**Permission:** `departments:read` or `employees:read`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: departmentId
+          in: path
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Department"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      tags:
+        - Departments
+      summary: Update, archive or restore a department
+      description: |-
+        `status: "ACTIVE"` restores an archived department. Nullable fields are cleared with `null`.
+
+        **Permission:** `departments:manage`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: departmentId
+          in: path
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDepartmentRequest"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Department"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unprocessable — `UNPROCESSABLE`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags:
+        - Departments
+      summary: Archive a department (409 while active employees remain)
+      description: "**Permission:** `departments:manage`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: departmentId
+          in: path
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      responses:
+        "204":
+          description: No content
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/employees:
+    get:
+      tags:
+        - Employees
+      summary: List employees within the caller’s data scope
+      description: "**Permission:** `employees:read`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 1
+            example: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+            example: 20
+          required: false
+          name: pageSize
+          in: query
+        - schema:
+            type: string
+            description: 'Sort as "field:asc|desc". Allowed fields: employeeCode, lastName, createdAt'
+            example: employeeCode:asc
+          required: false
+          name: sort
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+          required: false
+          name: q
+          in: query
+        - schema:
+            type: string
+            enum:
+              - ACTIVE
+              - INACTIVE
+              - TERMINATED
+          required: false
+          name: status
+          in: query
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: departmentId
+          in: query
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: siteId
+          in: query
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: managerId
+          in: query
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Employee"
+                  meta:
+                    $ref: "#/components/schemas/PaginationMeta"
+                required:
+                  - data
+                  - meta
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+        - Employees
+      summary: Create an employee
+      description: |-
+        The new employee must fall inside the caller’s `employees:manage` scope (403 otherwise).
+
+        **Permission:** `employees:manage`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEmployeeRequest"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Employee"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unprocessable — `UNPROCESSABLE`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/employees/me:
+    get:
+      tags:
+        - Employees
+      summary: The caller’s own employee record (404 when the login is not linked to one)
+      security:
+        - accessCookie: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Employee"
+                required:
+                  - data
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/employees/{employeeId}:
+    get:
+      tags:
+        - Employees
+      summary: Get an employee (404 outside the caller’s scope)
+      description: "**Permission:** `employees:read`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: employeeId
+          in: path
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Employee"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      tags:
+        - Employees
+      summary: Update an employee, its status, or link/unlink its login
+      description: |-
+        Employees are never deleted; set `status`. Nullable fields are cleared with `null`.
+
+        **Permission:** `employees:manage`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: employeeId
+          in: path
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateEmployeeRequest"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Employee"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unprocessable — `UNPROCESSABLE`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/employees/{employeeId}/shift-assignments:
+    get:
+      tags:
+        - Employees
+      summary: List the shift assignments of an employee (unpaginated, newest first)
+      description: |-
+        Requires `employees:read` in scope, or the employee is the caller.
+
+        **Permission:** `employees:read`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: employeeId
+          in: path
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ShiftAssignment"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+        - Employees
+      summary: Assign a shift from a date
+      description: |-
+        Closes the currently open-ended assignment the day before `effectiveFrom`. Any remaining overlap is `409 CONFLICT`.
+
+        **Permission:** `employees:manage`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: employeeId
+          in: path
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateShiftAssignmentRequest"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/ShiftAssignment"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unprocessable — `UNPROCESSABLE`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/employees/{employeeId}/shift-assignments/{assignmentId}:
+    delete:
+      tags:
+        - Employees
+      summary: Delete a future-dated assignment (409 when it has already started)
+      description: "**Permission:** `employees:manage`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: employeeId
+          in: path
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: assignmentId
+          in: path
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      responses:
+        "204":
+          description: No content
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/shifts:
+    get:
+      tags:
+        - Shifts
+      summary: List shifts
+      description: |-
+        Also readable with `employees:read` (shift picker).
+
+        **Permission:** `shifts:read` or `employees:read`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 1
+            example: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+            example: 20
+          required: false
+          name: pageSize
+          in: query
+        - schema:
+            type: string
+            description: 'Sort as "field:asc|desc". Allowed fields: name, startLocalTime, createdAt'
+            example: name:asc
+          required: false
+          name: sort
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+          required: false
+          name: q
+          in: query
+        - schema:
+            type: string
+            enum:
+              - ACTIVE
+              - ARCHIVED
+          required: false
+          name: status
+          in: query
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Shift"
+                  meta:
+                    $ref: "#/components/schemas/PaginationMeta"
+                required:
+                  - data
+                  - meta
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+        - Shifts
+      summary: Create a shift
+      description: |-
+        When `endLocalTime` <= `startLocalTime` the shift is overnight and ends on the next local day.
+
+        **Permission:** `shifts:manage`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateShiftRequest"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Shift"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/shifts/{shiftId}:
+    get:
+      tags:
+        - Shifts
+      summary: Get a shift
+      description: "**Permission:** `shifts:read` or `employees:read`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: shiftId
+          in: path
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Shift"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      tags:
+        - Shifts
+      summary: Update, archive or restore a shift
+      description: "**Permission:** `shifts:manage`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: shiftId
+          in: path
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateShiftRequest"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Shift"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags:
+        - Shifts
+      summary: Archive a shift (409 while it has current or future assignments)
+      description: "**Permission:** `shifts:manage`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: shiftId
+          in: path
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      responses:
+        "204":
+          description: No content
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/attendance/me/today:
+    get:
+      tags:
+        - Attendance
+      summary: Own current attendance state, live totals and allowed actions
+      description: "**Permission:** `attendance:self`"
+      security:
+        - accessCookie: []
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AttendanceToday"
+                required:
+                  - data
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/attendance/me:
+    get:
+      tags:
+        - Attendance
+      summary: "Own attendance days (default: last 30 days)"
+      description: "**Permission:** `attendance:self`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 1
+            example: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+            example: 20
+          required: false
+          name: pageSize
+          in: query
+        - schema:
+            type: string
+            example: 2026-11-30
+          required: false
+          name: from
+          in: query
+        - schema:
+            type: string
+            example: 2026-11-30
+          required: false
+          name: to
+          in: query
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AttendanceDay"
+                  meta:
+                    $ref: "#/components/schemas/PaginationMeta"
+                required:
+                  - data
+                  - meta
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/attendance/me/summary:
+    get:
+      tags:
+        - Attendance
+      summary: "Own totals for a date range (default: last 30 days, at most 366 days)"
+      description: "**Permission:** `attendance:self`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            example: 2026-11-30
+          required: false
+          name: from
+          in: query
+        - schema:
+            type: string
+            example: 2026-11-30
+          required: false
+          name: to
+          in: query
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AttendanceSummary"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/attendance/check-in:
+    post:
+      tags:
+        - Attendance
+      summary: Check in (starts a work session)
+      description: |-
+        The server clock is authoritative; `clientTime` is stored as context only. Requires `Idempotency-Key`: the same key and body replays the original response (`Idempotency-Replayed: true`).
+
+        **Permission:** `attendance:self`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+        - schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+            description: Unique key per logical operation (UUID recommended)
+          required: true
+          name: Idempotency-Key
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckInRequest"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AttendanceToday"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `IDEMPOTENCY_KEY_REQUIRED`, `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `IDEMPOTENCY_IN_PROGRESS`, `IDEMPOTENCY_KEY_REUSED`, `INVALID_STATE_TRANSITION`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unprocessable — `UNPROCESSABLE`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/attendance/check-out:
+    post:
+      tags:
+        - Attendance
+      summary: Check out (ends the open work session; an open break ends at the same instant)
+      description: |-
+        The server clock is authoritative; `clientTime` is stored as context only. Requires `Idempotency-Key`: the same key and body replays the original response (`Idempotency-Replayed: true`).
+
+        **Permission:** `attendance:self`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+        - schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+            description: Unique key per logical operation (UUID recommended)
+          required: true
+          name: Idempotency-Key
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CheckOutRequest"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AttendanceToday"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `IDEMPOTENCY_KEY_REQUIRED`, `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `IDEMPOTENCY_IN_PROGRESS`, `IDEMPOTENCY_KEY_REUSED`, `INVALID_STATE_TRANSITION`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/attendance/breaks/start:
+    post:
+      tags:
+        - Attendance
+      summary: Start a break
+      description: |-
+        The server clock is authoritative; `clientTime` is stored as context only. Requires `Idempotency-Key`: the same key and body replays the original response (`Idempotency-Replayed: true`).
+
+        **Permission:** `attendance:self`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+        - schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+            description: Unique key per logical operation (UUID recommended)
+          required: true
+          name: Idempotency-Key
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BreakStartRequest"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AttendanceToday"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `IDEMPOTENCY_KEY_REQUIRED`, `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `IDEMPOTENCY_IN_PROGRESS`, `IDEMPOTENCY_KEY_REUSED`, `INVALID_STATE_TRANSITION`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/attendance/breaks/end:
+    post:
+      tags:
+        - Attendance
+      summary: End the open break
+      description: |-
+        The server clock is authoritative; `clientTime` is stored as context only. Requires `Idempotency-Key`: the same key and body replays the original response (`Idempotency-Replayed: true`).
+
+        **Permission:** `attendance:self`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+        - schema:
+            type: string
+            minLength: 8
+            maxLength: 128
+            description: Unique key per logical operation (UUID recommended)
+          required: true
+          name: Idempotency-Key
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BreakEndRequest"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AttendanceToday"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `IDEMPOTENCY_KEY_REQUIRED`, `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `IDEMPOTENCY_IN_PROGRESS`, `IDEMPOTENCY_KEY_REUSED`, `INVALID_STATE_TRANSITION`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/attendance:
+    get:
+      tags:
+        - Attendance
+      summary: List attendance days of employees within the caller’s data scope
+      description: "**Permission:** `attendance:read`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 1
+            example: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+            example: 20
+          required: false
+          name: pageSize
+          in: query
+        - schema:
+            type: string
+            description: 'Sort as "field:asc|desc". Allowed fields: localWorkDate, netWorkSeconds'
+            example: localWorkDate:desc
+          required: false
+          name: sort
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+          required: false
+          name: q
+          in: query
+        - schema:
+            type: string
+            example: 2026-11-30
+          required: false
+          name: from
+          in: query
+        - schema:
+            type: string
+            example: 2026-11-30
+          required: false
+          name: to
+          in: query
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: employeeId
+          in: query
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: departmentId
+          in: query
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: siteId
+          in: query
+        - schema:
+            type: string
+            enum:
+              - IN_PROGRESS
+              - COMPLETED
+          required: false
+          name: status
+          in: query
+        - schema:
+            type: boolean
+          required: false
+          name: isLate
+          in: query
+        - schema:
+            type: boolean
+          required: false
+          name: flagged
+          in: query
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AttendanceDay"
+                  meta:
+                    $ref: "#/components/schemas/PaginationMeta"
+                required:
+                  - data
+                  - meta
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/attendance/{attendanceId}:
+    get:
+      tags:
+        - Attendance
+      summary: Attendance day with sessions, breaks, raw events and corrections
+      description: |-
+        Readable with `attendance:read` in scope, or when the day is the caller’s own.
+
+        **Permission:** `attendance:read` or `attendance:self`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: attendanceId
+          in: path
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AttendanceDayDetail"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/attendance/adjustments:
+    post:
+      tags:
+        - Attendance
+      summary: Admin adjustment of an employee’s attendance
+      description: |-
+        Appends an `ADMIN_ADJUSTMENT` event with before/after values, recalculates the affected day(s) and writes an audit row. Overlap with another session → `409 CONFLICT`; other rule violations → `422`.
+
+        **Permission:** `attendance:manage`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AttendanceAdjustmentRequest"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/AttendanceDayDetail"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unprocessable — `UNPROCESSABLE`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/attendance/corrections:
+    get:
+      tags:
+        - Attendance corrections
+      summary: List correction requests
+      description: |-
+        `scope=mine` (default, `attendance:self`) or `scope=review` (`corrections:review`, within scope).
+
+        **Permission:** `attendance:self` or `corrections:review`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 1
+            example: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+            example: 20
+          required: false
+          name: pageSize
+          in: query
+        - schema:
+            type: string
+            enum:
+              - mine
+              - review
+            default: mine
+          required: false
+          name: scope
+          in: query
+        - schema:
+            type: string
+            enum:
+              - PENDING
+              - APPROVED
+              - REJECTED
+              - CANCELLED
+          required: false
+          name: status
+          in: query
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: employeeId
+          in: query
+        - schema:
+            type: string
+            example: 2026-11-30
+          required: false
+          name: from
+          in: query
+        - schema:
+            type: string
+            example: 2026-11-30
+          required: false
+          name: to
+          in: query
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CorrectionRequest"
+                  meta:
+                    $ref: "#/components/schemas/PaginationMeta"
+                required:
+                  - data
+                  - meta
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+        - Attendance corrections
+      summary: Request a correction of own attendance
+      description: "**Permission:** `attendance:self`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCorrectionRequest"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/CorrectionRequest"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unprocessable — `UNPROCESSABLE`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/attendance/corrections/{id}:
+    get:
+      tags:
+        - Attendance corrections
+      summary: Get a correction request (owner, or reviewer in scope)
+      description: "**Permission:** `attendance:self` or `corrections:review`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: id
+          in: path
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/CorrectionRequest"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/attendance/corrections/{id}/approve:
+    post:
+      tags:
+        - Attendance corrections
+      summary: Approve a pending request and apply its change
+      description: |-
+        Never one’s own request (`403`). Not PENDING → `409`.
+
+        **Permission:** `corrections:review`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: id
+          in: path
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ApproveCorrectionRequest"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/CorrectionRequest"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unprocessable — `UNPROCESSABLE`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/attendance/corrections/{id}/reject:
+    post:
+      tags:
+        - Attendance corrections
+      summary: Reject a pending request (note required)
+      description: "**Permission:** `corrections:review`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: id
+          in: path
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RejectCorrectionRequest"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/CorrectionRequest"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/attendance/corrections/{id}/cancel:
+    post:
+      tags:
+        - Attendance corrections
+      summary: Cancel an own pending request
+      description: "**Permission:** `attendance:self`"
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: id
+          in: path
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/CorrectionRequest"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/dashboard/summary:
+    get:
+      tags:
+        - Dashboard
+      summary: Dashboard summary for a date
+      description: |-
+        Sections are filtered by the caller’s other permissions and data scope: `attendance`, `trend` and `exceptions` need `attendance:read`; `cameras` needs `cameras:read`; `pendingCorrections` needs `corrections:review`; `recentActivity` needs `audit:read`. A section the caller may not see is `null`.
+
+        **Permission:** `dashboard:view`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: date
+            pattern: ^\d{4}-\d{2}-\d{2}$
+            description: "Default: today in the organization timezone"
+            example: 2026-11-30
+          required: false
+          name: date
+          in: query
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/DashboardSummary"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/reports/attendance:
+    get:
+      tags:
+        - Reports
+      summary: "Attendance report: one row per employee and work date (attended or absent)"
+      description: |-
+        `from` and `to` are required (inclusive, at most 92 days). `meta.summary` covers every row matching the filters and reconciles with `GET /attendance`. `present` includes late days. Absent = scheduled, no check-in, shift start + grace passed.
+
+        **Permission:** `reports:view`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 1
+            example: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+            example: 20
+          required: false
+          name: pageSize
+          in: query
+        - schema:
+            type: string
+            example: 2026-11-30
+          required: true
+          name: from
+          in: query
+        - schema:
+            type: string
+            example: 2026-11-30
+          required: true
+          name: to
+          in: query
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: employeeId
+          in: query
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: departmentId
+          in: query
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: siteId
+          in: query
+        - schema:
+            type: string
+            enum:
+              - PRESENT
+              - LATE
+              - ABSENT
+            description: PRESENT also matches on-time days still in progress. Ignored by the working-hours report.
+          required: false
+          name: status
+          in: query
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AttendanceReportRow"
+                  meta:
+                    $ref: "#/components/schemas/AttendanceReportMeta"
+                required:
+                  - data
+                  - meta
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/reports/working-hours:
+    get:
+      tags:
+        - Reports
+      summary: "Working-hours report: one row per employee"
+      description: |-
+        `from` and `to` are required (inclusive, at most 92 days).
+
+        **Permission:** `reports:view`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 1
+            example: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+            example: 20
+          required: false
+          name: pageSize
+          in: query
+        - schema:
+            type: string
+            example: 2026-11-30
+          required: true
+          name: from
+          in: query
+        - schema:
+            type: string
+            example: 2026-11-30
+          required: true
+          name: to
+          in: query
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: employeeId
+          in: query
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: departmentId
+          in: query
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: siteId
+          in: query
+        - schema:
+            type: string
+            enum:
+              - PRESENT
+              - LATE
+              - ABSENT
+            description: PRESENT also matches on-time days still in progress. Ignored by the working-hours report.
+          required: false
+          name: status
+          in: query
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/WorkingHoursReportRow"
+                  meta:
+                    $ref: "#/components/schemas/PaginationMeta"
+                required:
+                  - data
+                  - meta
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/reports/camera-health:
+    get:
+      tags:
+        - Reports
+      summary: "Camera health report: one row per camera in the caller’s camera scope"
+      description: |-
+        `from` and `to` are required (inclusive, at most 92 days). Requires `reports:view` AND `cameras:read`.
+
+        **Permission:** `reports:view`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 1
+            example: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+            example: 20
+          required: false
+          name: pageSize
+          in: query
+        - schema:
+            type: string
+            example: 2026-11-30
+          required: true
+          name: from
+          in: query
+        - schema:
+            type: string
+            example: 2026-11-30
+          required: true
+          name: to
+          in: query
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: siteId
+          in: query
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CameraHealthReportRow"
+                  meta:
+                    $ref: "#/components/schemas/PaginationMeta"
+                required:
+                  - data
+                  - meta
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/reports/exports:
+    post:
+      tags:
+        - Reports
+      summary: Export a report as CSV
+      description: |-
+        UTF-8 with BOM, RFC 4180 quoting, formula-injection-safe cells; times are in the organization timezone (named in the column header). More than 50 000 rows → `422`. Rate-limited and audited.
+
+        **Permission:** `reports:export`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportExportRequest"
+      responses:
+        "200":
+          description: CSV attachment
+          content:
+            text/csv:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unprocessable — `UNPROCESSABLE`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Rate limited — `RATE_LIMITED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/cameras:
+    get:
+      tags:
+        - Cameras
+      summary: List cameras
+      description: |-
+        Cameras visible to the caller (organization-wide grant, site grant or explicit assignment). `connection` is present only on cameras the caller can manage and never contains credentials or the RTSP path.
+
+        **Permission:** `cameras:read`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 1000000
+            default: 1
+            example: 1
+          required: false
+          name: page
+          in: query
+        - schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+            example: 20
+          required: false
+          name: pageSize
+          in: query
+        - schema:
+            type: string
+            description: 'Sort as "field:asc|desc". Allowed fields: name, status, createdAt'
+            example: name:asc
+          required: false
+          name: sort
+          in: query
+        - schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+          required: false
+          name: q
+          in: query
+        - schema:
+            type: string
+            enum:
+              - PENDING
+              - CONFIGURING
+              - ONLINE
+              - OFFLINE
+              - ERROR
+              - DISABLED
+          required: false
+          name: status
+          in: query
+        - schema:
+            type: string
+            format: uuid
+          required: false
+          name: siteId
+          in: query
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Camera"
+                  meta:
+                    $ref: "#/components/schemas/PaginationMeta"
+                required:
+                  - data
+                  - meta
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+        - Cameras
+      summary: Register a camera
+      description: |-
+        Created with status `PENDING`; the gateway path is provisioned asynchronously. The host must resolve only to addresses inside `CAMERA_ALLOWED_CIDRS`, otherwise `422` with `details[0].code = "TARGET_NOT_ALLOWED"`. The RTSP path and credentials are write-only.
+
+        **Permission:** `cameras:manage`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateCameraRequest"
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Camera"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unprocessable — `UNPROCESSABLE`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/cameras/{cameraId}:
+    get:
+      tags:
+        - Cameras
+      summary: Get a camera
+      description: |-
+        Camera scope applies: a camera outside the caller’s scope for this permission answers `404`.
+
+        **Permission:** `cameras:read`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: cameraId
+          in: path
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Camera"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    patch:
+      tags:
+        - Cameras
+      summary: Update, disable or enable a camera
+      description: |-
+        Camera scope applies: a camera outside the caller’s scope for this permission answers `404`. `status: "DISABLED"` revokes every stream session and removes the gateway path; `status: "PENDING"` re-enables (or re-provisions) it. An omitted `password` keeps the stored one. Changing the connection sets the camera back to `PENDING` until it is re-provisioned.
+
+        **Permission:** `cameras:manage`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: cameraId
+          in: path
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCameraRequest"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/Camera"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unprocessable — `UNPROCESSABLE`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags:
+        - Cameras
+      summary: Delete a camera
+      description: |-
+        Camera scope applies: a camera outside the caller’s scope for this permission answers `404`. Soft delete: revokes stream sessions, removes the gateway path and erases the stored credentials.
+
+        **Permission:** `cameras:manage`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: cameraId
+          in: path
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      responses:
+        "204":
+          description: No content
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/cameras/{cameraId}/test-connection:
+    post:
+      tags:
+        - Cameras
+      summary: Test the connection to a camera
+      description: |-
+        Camera scope applies: a camera outside the caller’s scope for this permission answers `404`. Pulls the stream briefly through the media gateway and reports a code. Can take up to ~15 s (clients should allow 20 s). Rate-limited (10/min per user). The result never echoes credentials, hosts or URLs. Supported video codecs: H.264 and VP8; anything else is `UNSUPPORTED_CODEC`.
+
+        **Permission:** `cameras:manage`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: cameraId
+          in: path
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/ConnectionTestResult"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Rate limited — `RATE_LIMITED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/cameras/{cameraId}/health:
+    get:
+      tags:
+        - Cameras
+      summary: Camera health and recent health events
+      description: |-
+        Camera scope applies: a camera outside the caller’s scope for this permission answers `404`.
+
+        **Permission:** `cameras:read`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: cameraId
+          in: path
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/CameraHealth"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/cameras/{cameraId}/assignments:
+    get:
+      tags:
+        - Cameras
+      summary: List the users explicitly assigned to a camera
+      description: |-
+        Camera scope applies: a camera outside the caller’s scope for this permission answers `404`.
+
+        **Permission:** `cameras:manage`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: cameraId
+          in: path
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CameraAssignment"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    put:
+      tags:
+        - Cameras
+      summary: Replace the users explicitly assigned to a camera
+      description: |-
+        Camera scope applies: a camera outside the caller’s scope for this permission answers `404`. Stream sessions of removed users on this camera are revoked.
+
+        **Permission:** `cameras:manage`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: cameraId
+          in: path
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReplaceCameraAssignmentsRequest"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/CameraAssignment"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: Unprocessable — `UNPROCESSABLE`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/cameras/{cameraId}/stream-session:
+    post:
+      tags:
+        - Streaming
+      summary: Start a live-view session
+      description: |-
+        Camera scope applies: a camera outside the caller’s scope for this permission answers `404`. Returns a short-lived token for the WHEP endpoint of the media gateway (`POST {whepUrl}`, `Authorization: Bearer {token}`, SDP offer with one recvonly video transceiver). The gateway closes the viewer at `expiresAt`; request a new session ~30 s earlier to keep watching. Rate-limited (30/min per user) and audited (`camera.stream_started`). Disabled camera → `409`; streaming disabled or gateway unreachable → `503`.
+
+        **Permission:** `cameras:view_live`
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: cameraId
+          in: path
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      responses:
+        "201":
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: "#/components/schemas/StreamSession"
+                required:
+                  - data
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`, `FORBIDDEN`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Conflict — `CONFLICT`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: Rate limited — `RATE_LIMITED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: Service unavailable — `STREAMING_UNAVAILABLE`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/v1/stream-sessions/{sessionId}:
+    delete:
+      tags:
+        - Streaming
+      summary: End a live-view session
+      description: "Allowed for the session’s owner, or for a caller with `cameras:manage` on its camera (anyone else gets `404`). Revokes the token, kicks the viewer at the media gateway and emits `stream.session_revoked`. Idempotent: an already expired or revoked session also answers `204`."
+      security:
+        - accessCookie: []
+      parameters:
+        - schema:
+            type: string
+            format: uuid
+          required: true
+          name: sessionId
+          in: path
+        - schema:
+            type: string
+            description: Must equal the `cctv_csrf` cookie
+          required: true
+          name: X-CSRF-Token
+          in: header
+      responses:
+        "204":
+          description: No content
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Not authenticated — `SESSION_REVOKED`, `UNAUTHENTICATED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Forbidden — `CSRF_FAILED`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Not found (or outside the caller’s tenant/scope) — `NOT_FOUND`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Unexpected error — `INTERNAL_ERROR`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /internal/mediamtx/auth:
+    post:
+      tags:
+        - Internal
+      summary: Media gateway authorization hook
+      description: Called by MediaMTX for every action (not by browsers; must not be routed by the public reverse proxy). Authenticated with HTTP Basic `mediamtx:<MEDIAMTX_AUTH_SHARED_SECRET>`. Answers `200 {"expireAt"}` for a `read` over `webrtc` with a valid, unexpired, unrevoked stream token on exactly that camera path, `200 {}` for the API’s own Control API calls, and **`401` with an empty body** for everything else.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MediaMtxAuthRequest"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MediaMtxAuthResponse"
+        "400":
+          description: Validation failed — `VALIDATION_ERROR`
           content:
             application/json:
               schema:

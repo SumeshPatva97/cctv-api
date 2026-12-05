@@ -119,6 +119,19 @@ describe('openapi/openapi.yaml', () => {
         'GET /api/v1/reports/working-hours',
         'GET /api/v1/reports/camera-health',
         'POST /api/v1/reports/exports',
+        // Phase C — cameras and streaming
+        'GET /api/v1/cameras',
+        'POST /api/v1/cameras',
+        'GET /api/v1/cameras/{cameraId}',
+        'PATCH /api/v1/cameras/{cameraId}',
+        'DELETE /api/v1/cameras/{cameraId}',
+        'POST /api/v1/cameras/{cameraId}/test-connection',
+        'GET /api/v1/cameras/{cameraId}/health',
+        'GET /api/v1/cameras/{cameraId}/assignments',
+        'PUT /api/v1/cameras/{cameraId}/assignments',
+        'POST /api/v1/cameras/{cameraId}/stream-session',
+        'DELETE /api/v1/stream-sessions/{sessionId}',
+        'POST /internal/mediamtx/auth',
       ].sort(),
     );
   });

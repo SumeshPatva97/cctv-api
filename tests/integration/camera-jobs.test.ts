@@ -377,8 +377,9 @@ describe('health job', () => {
     const deleted = await createCameraWithSecret(orgId, siteA.id, { status: 'ONLINE', deletedAt: new Date() });
 
     let peak = 0;
-    gateway.behaviour = () => {
+    gateway.behaviour = async () => {
       peak = Math.max(peak, [...gateway.paths.keys()].filter((name) => name.startsWith('test_')).length);
+      await new Promise((resolve) => setTimeout(resolve, 20));
       return { kind: 'available', tracks: ['H264'] };
     };
     expect(await runHealthPass()).toEqual({ checked: live.length, skipped: false });

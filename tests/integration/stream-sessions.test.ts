@@ -457,7 +457,10 @@ describe('revocation', () => {
   const revokedEvents = (spy: ReturnType<typeof vi.spyOn>) =>
     (spy.mock.calls as unknown[][])
       .filter(([, event]) => event === 'stream.session_revoked')
-      .map(([userId, , payload]) => ({ userId, ...(payload as Record<string, unknown>) }));
+      .map(([userId, , payload]) => ({
+        userId: userId as string,
+        ...(payload as { sessionId: string; cameraId: string; reason: string }),
+      }));
 
   it('DELETE by the owner: revoked, viewer kicked, event emitted, hook closed, idempotent', async () => {
     const w = await world();

@@ -35,7 +35,7 @@ export const TEST_WHEP_BASE_URL = 'https://stream.test.local';
 
 /** What the fake gateway should report for a source URL. */
 export type SourceBehaviour =
-  | { kind: 'available'; tracks: string[] }
+  | { kind: 'available'; tracks: readonly string[] }
   | { kind: 'error'; lastError: string }
   /** Stays "running" forever (a host that swallows packets). */
   | { kind: 'pending' };
@@ -56,7 +56,7 @@ export class FakeStreamingGateway implements StreamingGateway {
   rejectUpserts = false;
   startedAt = '2026-11-30T10:00:00.000Z';
   /** Default: every source is a healthy H.264 camera. */
-  behaviour: (sourceUrl: string, path: GatewayPathInput) => SourceBehaviour = () => ({
+  behaviour: (sourceUrl: string, path: GatewayPathInput) => SourceBehaviour | Promise<SourceBehaviour> = () => ({
     kind: 'available',
     tracks: ['H264'],
   });
@@ -117,7 +117,7 @@ export class FakeStreamingGateway implements StreamingGateway {
     // An on-demand path only streams while somebody reads it.
     if (path.input.onDemand && readerCount === 0)
       return { name, available: false, tracks: [], readerCount: 0 };
-    const behaviour = this.behaviour(path.input.sourceUrl, path.input);
+    const behaviour = await this.behaviour(path.input.sourceUrl, path.input);
     return behaviour.kind === 'available'
       ? { name, available: true, tracks: behaviour.tracks.map((codec) => ({ codec })), readerCount }
       : { name, available: false, tracks: [], readerCount };
@@ -130,7 +130,7 @@ export class FakeStreamingGateway implements StreamingGateway {
     const createdAt = path.createdAt.toISOString();
     if (path.input.onDemand && !this.sessions.some((session) => session.path === name))
       return { state: 'idle', lastError: '', createdAt };
-    const behaviour = this.behaviour(path.input.sourceUrl, path.input);
+    const behaviour = await this.behaviour(path.input.sourceUrl, path.input);
     return behaviour.kind === 'error'
       ? { state: 'error', lastError: behaviour.lastError, createdAt }
       : { state: 'running', lastError: '', createdAt };

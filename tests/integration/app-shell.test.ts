@@ -166,17 +166,19 @@ describe('error envelope', () => {
 });
 
 describe('module registry', () => {
-  const placeholders = [
+  it.each([
     '/cameras',
-    '/stream-sessions/6f1c1c9e-3b0a-4e58-9a51-2b8f4f0f9a11',
-  ];
+  ])('implemented module endpoint %s requires authentication (401)', async (path) => {
+    expectEnvelope(await supertest(app).get(`/api/v1${path}`), 401, 'UNAUTHENTICATED');
+  });
 
-  it.each(placeholders)(
-    'placeholder %s answers 501 NOT_IMPLEMENTED in the standard envelope',
-    async (path) => {
-      expectEnvelope(await supertest(app).get(`/api/v1${path}`), 501, 'NOT_IMPLEMENTED');
-    },
-  );
+  it('stream session deletion passes through CSRF before authentication', async () => {
+    expectEnvelope(
+      await supertest(app).delete('/api/v1/stream-sessions/6f1c1c9e-3b0a-4e58-9a51-2b8f4f0f9a11'),
+      403,
+      'CSRF_FAILED',
+    );
+  });
 
   it('module mutations pass through CSRF protection before authentication', async () => {
     expectEnvelope(await supertest(app).post('/api/v1/attendance/check-in').send({}), 403, 'CSRF_FAILED');
@@ -202,12 +204,13 @@ describe('module registry', () => {
   });
 
   it('/internal/mediamtx is mounted outside /api/v1, without CSRF or cookie auth', async () => {
-    // No CSRF token, no cookies, foreign Origin: the request reaches the (placeholder) router.
+    // No CSRF token, no cookies, foreign Origin: the request reaches the internal router.
     const response = await supertest(app)
       .post('/internal/mediamtx/auth')
       .set('Origin', 'http://mediamtx.internal')
       .send({ action: 'read', path: 'cam_x' });
-    expectEnvelope(response, 501, 'NOT_IMPLEMENTED');
+    expect(response.status).toBe(401);
+    expect(response.text).toBe('');
     expect(response.headers['access-control-allow-origin']).toBeUndefined();
     await supertest(app).post('/api/v1/internal/mediamtx/auth').send({}).expect(403); // not under the API prefix
   });
