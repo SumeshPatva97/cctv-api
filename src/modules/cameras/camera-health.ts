@@ -35,6 +35,8 @@ import type { CameraForGateway } from './cameras.repository';
 export const HEALTH_EVENT_HEARTBEAT_MS = 60 * 60 * 1000;
 export const HEALTH_EVENT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 export const HEALTH_CHECK_CONCURRENCY = 4;
+/** How often a health result is re-applied when the camera status moved under it. */
+const RECORD_ATTEMPTS = 1;
 
 /** Fixed, non-sensitive texts. Never built from gateway output. */
 export const CONNECTION_MESSAGES: Record<ConnectionCode, string> = {
@@ -142,55 +144,66 @@ export async function recordHealth(
   // A gateway problem says nothing about the camera: keep its status and history untouched.
   if (outcome.code === 'GATEWAY_UNAVAILABLE') return result;
 
-  const current = await prisma.camera.findFirst({
-    where: { id: camera.id, deletedAt: null },
-    select: { status: true, lastHealthStatus: true },
-  });
-  if (!current) return result;
-
-  const previous = await repository.latestHealthEvent(prisma, camera.id);
-  const previousCode = (previous?.details as { code?: unknown } | null | undefined)?.code;
-  const changed = !previous || previous.status !== status || previousCode !== outcome.code;
-  const heartbeatDue =
-    previous !== null && checkedAt.getTime() - previous.checkedAt.getTime() >= HEALTH_EVENT_HEARTBEAT_MS;
-
-  const healthDriven =
-    HEALTH_DRIVEN_STATUSES.includes(current.status) ||
-    (options.allowFromPending === true && current.status === 'PENDING');
-  const nextStatus: CameraStatus = healthDriven ? status : current.status;
-
-  const applied = await prisma.$transaction(async (tx) => {
-    // Guard on the status we read: a concurrent disable/delete must win.
-    const updated = await tx.camera.updateMany({
-      where: { id: camera.id, deletedAt: null, status: current.status },
-      data: {
-        status: nextStatus,
-        lastHealthStatus: status,
-        lastHealthCheckAt: checkedAt,
-        ...(status === 'ONLINE' ? { lastOnlineAt: checkedAt } : {}),
-      },
+  // The status is read, then written with a guard on what was read (a concurrent disable/delete
+  // must win). When the guard misses because the status moved in between — the first check
+  // after provisioning and a manual test at the same moment, for example — the result is
+  // applied again on the new status instead of being dropped: a manual test always leaves its
+  // row in the history.
+  for (let attempt = 0; attempt < RECORD_ATTEMPTS; attempt += 1) {
+    const current = await prisma.camera.findFirst({
+      where: { id: camera.id, deletedAt: null },
+      select: { status: true, lastHealthStatus: true },
     });
-    if (updated.count === 0) return false;
-    if (source === 'MANUAL_TEST' || changed || heartbeatDue) {
-      await repository.createHealthEvent(tx, {
-        organizationId: camera.organizationId,
-        cameraId: camera.id,
-        status,
-        source,
-        checkedAt,
-        details: {
-          code: outcome.code,
-          message,
-          ...(outcome.latencyMs !== null ? { latencyMs: outcome.latencyMs } : {}),
+    if (!current) return result;
+
+    const previous = await repository.latestHealthEvent(prisma, camera.id);
+    const previousCode = (previous?.details as { code?: unknown } | null | undefined)?.code;
+    const changed = !previous || previous.status !== status || previousCode !== outcome.code;
+    const heartbeatDue =
+      previous !== null && checkedAt.getTime() - previous.checkedAt.getTime() >= HEALTH_EVENT_HEARTBEAT_MS;
+
+    const healthDriven =
+      HEALTH_DRIVEN_STATUSES.includes(current.status) ||
+      (options.allowFromPending === true && current.status === 'PENDING');
+    const nextStatus: CameraStatus = healthDriven ? status : current.status;
+    // A background result for a camera that is not (or no longer) driven by health checks —
+    // disabled while its probe was in flight, for example — is stale: drop it. Only a manual
+    // test is recorded for such a camera, and it never changes the status.
+    if (!healthDriven && source !== 'MANUAL_TEST') return result;
+
+    const applied = await prisma.$transaction(async (tx) => {
+      const updated = await tx.camera.updateMany({
+        where: { id: camera.id, deletedAt: null, status: current.status },
+        data: {
+          status: nextStatus,
+          lastHealthStatus: status,
+          lastHealthCheckAt: checkedAt,
+          ...(status === 'ONLINE' ? { lastOnlineAt: checkedAt } : {}),
         },
       });
-    }
-    return true;
-  });
-  if (!applied) return result;
+      if (updated.count === 0) return false;
+      if (source === 'MANUAL_TEST' || changed || heartbeatDue) {
+        await repository.createHealthEvent(tx, {
+          organizationId: camera.organizationId,
+          cameraId: camera.id,
+          status,
+          source,
+          checkedAt,
+          details: {
+            code: outcome.code,
+            message,
+            ...(outcome.latencyMs !== null ? { latencyMs: outcome.latencyMs } : {}),
+          },
+        });
+      }
+      return true;
+    });
+    if (!applied) continue;
 
-  if (nextStatus !== current.status) await emitCameraStatusChanged(camera, nextStatus);
-  if (current.lastHealthStatus !== status) await emitCameraHealthChanged(camera, status, checkedAt);
+    if (nextStatus !== current.status) await emitCameraStatusChanged(camera, nextStatus);
+    if (current.lastHealthStatus !== status) await emitCameraHealthChanged(camera, status, checkedAt);
+    return result;
+  }
   return result;
 }
 

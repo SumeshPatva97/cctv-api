@@ -17,6 +17,7 @@ import { ensureSystemRoles, syncPermissionCatalog } from '../common/auth/catalog
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, hashPassword } from '../common/auth/password';
 import type { SystemRoleKey } from '../common/auth/permissions';
 import { DEFAULT_ORGANIZATION_SETTINGS } from '../common/organization/settings';
+import { seedDemoCameras } from './cameras.seed';
 
 export const DEMO_ORGANIZATION_NAME = 'Demo Security Co';
 export const DEMO_PASSWORD = 'ChangeMe!12345';
@@ -195,6 +196,7 @@ export async function seedDevelopment(
       data: { managerId: managerEmployeeId },
     });
   }
+  await seedDemoCameras(prisma, organization, log);
   return organization;
 }
 

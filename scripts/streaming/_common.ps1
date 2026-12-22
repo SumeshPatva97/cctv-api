@@ -38,6 +38,18 @@ $script:FakeCameraReadPass = 'campass-dev'
 $script:FakeCameraPubUser  = 'publisher'
 $script:FakeCameraPubPass  = 'publisher-dev'
 
+# ---- The API as a tracked process (start-api.ps1, start-stack.ps1, npm run test:streaming) ----
+# Throw-away development value shared by the gateway (URL userinfo of its auth hook) and the API
+# (MEDIAMTX_AUTH_SHARED_SECRET). Same value as the hook URL in docker/mediamtx/mediamtx.dev.yml.
+$script:DevHookSecret   = 'dev-hook-secret'
+$script:StackApiPort    = [int](Get-EnvOrDefault 'STREAMING_E2E_API_PORT' '4100')
+$script:StackDatabase   = Get-EnvOrDefault 'STREAMING_E2E_DATABASE_URL' 'postgresql://app:app@localhost:5433/cctv_crm_cam_e2e'
+$script:StackWebOrigin  = Get-EnvOrDefault 'STREAMING_E2E_WEB_ORIGIN' 'http://localhost:5174'
+
+function Get-AuthHookUrl([int]$ApiPort) {
+    return ("http://mediamtx:{0}@127.0.0.1:{1}/internal/mediamtx/auth" -f $script:DevHookSecret, $ApiPort)
+}
+
 function Initialize-RunDirs {
     foreach ($d in @($script:RunRoot, $script:PidDir, $script:LogDir)) {
         if (-not (Test-Path $d)) { New-Item -ItemType Directory -Force -Path $d | Out-Null }

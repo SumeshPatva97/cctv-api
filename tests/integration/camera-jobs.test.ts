@@ -13,6 +13,7 @@ import {
   HEALTH_EVENT_HEARTBEAT_MS,
   HEALTH_EVENT_RETENTION_MS,
   purgeOldHealthEvents,
+  recordHealth,
   runHealthPass,
 } from '../../src/modules/cameras/camera-health';
 import {
@@ -20,6 +21,8 @@ import {
   provisionCamera,
   reconcileGateway,
 } from '../../src/modules/cameras/camera-provisioning';
+import * as repository from '../../src/modules/cameras/cameras.repository';
+import { findForGateway } from '../../src/modules/cameras/cameras.repository';
 import { realtime, rooms } from '../../src/realtime';
 import { loginAs } from '../helpers/api';
 import { prisma } from '../helpers/db';
@@ -418,6 +421,38 @@ describe('health job', () => {
     };
     await runHealthPass();
     expect((await reload(camera)).status).toBe('DISABLED');
+    // …and the stale result of that check is not written onto the disabled camera.
+    expect(await reload(camera)).toMatchObject({ lastHealthStatus: 'ONLINE', lastHealthCheckAt: null });
+    expect(await prisma.cameraHealthEvent.count()).toBe(0);
+  });
+
+  it('a result is not lost when the camera status moves under it (first check racing a manual test)', async () => {
+    const { orgId, siteA } = await orgWithSites();
+    withStreaming();
+    const camera = await createCameraWithSecret(orgId, siteA.id, { status: 'CONFIGURING' });
+    const forGateway = (await findForGateway(prisma, camera.id))!;
+
+    // The scheduled first check lands between the manual test's read and its write.
+    const original = repository.latestHealthEvent;
+    let raced = false;
+    const racing = async (client: Parameters<typeof original>[0], cameraId: string) => {
+      if (!raced) {
+        raced = true;
+        await recordHealth(forGateway, { code: 'OK', latencyMs: 12, hasAudio: false }, 'SCHEDULED');
+      }
+      return original(client, cameraId);
+    };
+    vi.spyOn(repository, 'latestHealthEvent').mockImplementation(racing as unknown as typeof original);
+
+    const result = await recordHealth(forGateway, { code: 'OK', latencyMs: 20, hasAudio: false }, 'MANUAL_TEST');
+    expect(result).toMatchObject({ code: 'OK', status: 'ONLINE' });
+    expect(raced).toBe(true);
+
+    const events = await prisma.cameraHealthEvent.findMany({ where: { cameraId: camera.id } });
+    expect(events.map((event) => event.source).sort()).toEqual(['MANUAL_TEST', 'SCHEDULED']);
+    const stored = await reload(camera);
+    expect(stored).toMatchObject({ status: 'ONLINE', lastHealthStatus: 'ONLINE' });
+    expect(stored.lastHealthCheckAt?.getTime()).toBe(result.checkedAt.getTime());
   });
 });
 

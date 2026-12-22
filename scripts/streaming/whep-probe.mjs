@@ -285,7 +285,7 @@ export async function runProbe(opts, hooks = {}) {
         while (Date.now() < holdUntil) {
           await new Promise((r) => setTimeout(r, 1000));
           const h = await snap();
-          samples.push({ t: h.events.length ? Math.round(h.currentTime * 1000) : 0, connectionState: h.connectionState,
+          samples.push({ at: Date.now(), t: h.events.length ? Math.round(h.currentTime * 1000) : 0, connectionState: h.connectionState,
             iceConnectionState: h.iceConnectionState, framesDecoded: h.stats && h.stats.video ? h.stats.video.framesDecoded : null,
             bytesReceived: h.stats && h.stats.video ? h.stats.video.bytesReceived : null });
         }

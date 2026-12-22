@@ -19,6 +19,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:streaming": "vitest run --config tests/streaming/vitest.config.ts",
     "openapi:generate": "tsx src/openapi/generate.ts",
     "openapi:check": "tsx src/openapi/generate.ts --check",
     "prisma:generate": "prisma generate",
