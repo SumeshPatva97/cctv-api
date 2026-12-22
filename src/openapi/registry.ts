@@ -1,6 +1,6 @@
 import { OpenAPIRegistry, type RouteConfig } from '@asteasolutions/zod-to-openapi';
 import { ERROR_CODES, type ErrorCode } from '../common/errors';
-import type { AnyZodObject } from 'zod';
+import type { ZodObject } from 'zod';
 import { z, type ZodTypeAny } from '../common/validation/zod';
 
 /**
@@ -201,8 +201,8 @@ export function registerApiPath(registry: OpenAPIRegistry, definition: ApiPathDe
   ].filter((part): part is string => Boolean(part));
 
   const routeRequest: NonNullable<RouteConfig['request']> = {};
-  if (request?.params) routeRequest.params = request.params as AnyZodObject;
-  if (request?.query) routeRequest.query = request.query as AnyZodObject;
+  if (request?.params) routeRequest.params = request.params as ZodObject;
+  if (request?.query) routeRequest.query = request.query as ZodObject;
   if (Object.keys(headerShape).length > 0) routeRequest.headers = z.object(headerShape);
   if (request?.body) {
     routeRequest.body = { required: true, content: { 'application/json': { schema: request.body } } };

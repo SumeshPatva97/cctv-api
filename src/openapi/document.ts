@@ -1,4 +1,4 @@
-import { OpenApiGeneratorV3 } from '@asteasolutions/zod-to-openapi';
+import { OpenApiGeneratorV3, zodToOpenAPIRegistry } from '@asteasolutions/zod-to-openapi';
 import { stringify } from 'yaml';
 import type { ZodTypeAny } from '../common/validation/zod';
 import { modules } from '../modules';
@@ -7,7 +7,6 @@ import { createRegistry } from './registry';
 export const OPENAPI_FILE = 'openapi/openapi.yaml';
 
 type RegistryDefinitions = ReturnType<typeof createRegistry>['definitions'];
-type OpenApiInternals = { _internal?: { refId?: string; extendedFrom?: { schema?: ZodTypeAny } } };
 type JsonObject = Record<string, unknown>;
 
 const isZodSchema = (value: unknown): value is ZodTypeAny =>
@@ -15,32 +14,34 @@ const isZodSchema = (value: unknown): value is ZodTypeAny =>
   value !== null &&
   typeof (value as { safeParse?: unknown }).safeParse === 'function';
 
+/** The `.openapi()` bookkeeping of exactly this schema instance (name, parent of an `.extend()`). */
+const openApiInternals = (schema: ZodTypeAny) => zodToOpenAPIRegistry.get(schema)?._internal;
+
 /** The schemas a Zod schema is built from (one level down). */
 function childSchemas(schema: ZodTypeAny): ZodTypeAny[] {
-  const def = schema._def as Record<string, unknown> & { typeName?: string; openapi?: OpenApiInternals };
-  const found: unknown[] = [def.openapi?._internal?.extendedFrom?.schema];
-  switch (def.typeName) {
-    case 'ZodObject':
-      found.push(...Object.values((def.shape as () => Record<string, ZodTypeAny>)()), def.catchall);
+  const def = schema._zod.def as unknown as Record<string, unknown> & { type: string };
+  const found: unknown[] = [openApiInternals(schema)?.extendedFrom?.schema];
+  switch (def.type) {
+    case 'object':
+      found.push(...Object.values(def.shape as Record<string, ZodTypeAny>), def.catchall);
       break;
-    case 'ZodUnion':
-    case 'ZodDiscriminatedUnion':
+    case 'union':
+      // includes discriminated unions
       found.push(...(def.options as ZodTypeAny[]));
       break;
-    case 'ZodTuple':
+    case 'tuple':
       found.push(...(def.items as ZodTypeAny[]), def.rest);
       break;
-    case 'ZodLazy':
+    case 'lazy':
       found.push((def.getter as () => ZodTypeAny)());
       break;
     default:
-      // array / set / promise / branded: type · optional / nullable / default / catch / readonly:
-      // innerType · effects: schema · intersection: left, right · record / map: keyType,
-      // valueType · pipeline: in, out
+      // array: element · optional / nullable / default / prefault / catch / readonly / promise:
+      // innerType · intersection: left, right · record / map: keyType, valueType · set:
+      // valueType · pipe (transform, preprocess): in, out
       found.push(
-        def.type,
+        def.element,
         def.innerType,
-        def.schema,
         def.left,
         def.right,
         def.keyType,
@@ -69,7 +70,7 @@ function namedSchemas(definitions: RegistryDefinitions): ZodTypeAny[] {
     if (seen.has(schema)) return;
     seen.add(schema);
     for (const child of childSchemas(schema)) visit(child);
-    const refId = (schema._def as { openapi?: OpenApiInternals }).openapi?._internal?.refId;
+    const refId = openApiInternals(schema)?.refId;
     if (refId && !names.has(refId)) {
       names.add(refId);
       ordered.push(schema);

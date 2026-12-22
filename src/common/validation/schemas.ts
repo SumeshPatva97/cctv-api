@@ -100,7 +100,7 @@ export const dateOrDateTimeSchema = z
 export const timestampSchema = z.string().datetime().openapi({ example: '2026-11-30T08:30:00.000Z' });
 
 /** A JSON object with free-form content (audit and attendance-event metadata). */
-export const jsonObjectSchema = z.record(z.unknown());
+export const jsonObjectSchema = z.record(z.string(), z.unknown());
 
 /** Stored JSON as a `jsonObjectSchema` value: objects pass, anything else is wrapped, null stays null. */
 export function toJsonObject(value: unknown): Record<string, unknown> | null {

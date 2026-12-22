@@ -364,8 +364,8 @@ describe('error mapping', () => {
     expect(error).toBeInstanceOf(ValidationError);
     expect(error.status).toBe(400);
     expect(error.details).toEqual([
-      { path: 'user.email', message: 'Invalid email' },
-      { path: 'age', message: 'Required' },
+      { path: 'user.email', message: 'Invalid email address' },
+      { path: 'age', message: 'Invalid input: expected number, received undefined' },
     ]);
   });
 

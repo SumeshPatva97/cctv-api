@@ -40,7 +40,7 @@ export const errorEnvelope = obj({
     code: z.string(),
     message: z.string().min(1),
     requestId: z.string().regex(/^req_/),
-    details: z.array(z.record(z.unknown())),
+    details: z.array(z.record(z.string(), z.unknown())),
   }),
 });
 /** `details[]` of a VALIDATION_ERROR: `{ path, message }`. */

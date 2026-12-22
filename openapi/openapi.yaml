@@ -66,6 +66,8 @@ components:
                     type: string
                   message:
                     type: string
+                additionalProperties:
+                  nullable: true
           required:
             - code
             - message
@@ -1362,8 +1364,8 @@ components:
           nullable: true
           format: date
           pattern: ^\d{4}-\d{2}-\d{2}$
-          description: Inclusive last day; null = open-ended
           example: 2026-11-30
+          description: Inclusive last day; null = open-ended
         createdAt:
           type: string
           format: date-time
@@ -1811,8 +1813,8 @@ components:
           type: string
           format: date
           pattern: ^\d{4}-\d{2}-\d{2}$
-          description: The work date the current state refers to
           example: 2026-11-30
+          description: The work date the current state refers to
         shift:
           type: object
           nullable: true
@@ -1940,8 +1942,8 @@ components:
         clientTime:
           type: string
           format: date-time
-          description: Client clock at the time of the action. Stored as context only; the server clock is authoritative.
           example: 2026-11-30T03:30:00.000Z
+          description: Client clock at the time of the action. Stored as context only; the server clock is authoritative.
         siteId:
           type: string
           format: uuid
@@ -1956,8 +1958,8 @@ components:
         clientTime:
           type: string
           format: date-time
-          description: Client clock at the time of the action. Stored as context only; the server clock is authoritative.
           example: 2026-11-30T03:30:00.000Z
+          description: Client clock at the time of the action. Stored as context only; the server clock is authoritative.
         note:
           type: string
           minLength: 1
@@ -1976,8 +1978,8 @@ components:
         clientTime:
           type: string
           format: date-time
-          description: Client clock at the time of the action. Stored as context only; the server clock is authoritative.
           example: 2026-11-30T03:30:00.000Z
+          description: Client clock at the time of the action. Stored as context only; the server clock is authoritative.
       additionalProperties: false
     BreakEndRequest:
       type: object
@@ -1985,8 +1987,8 @@ components:
         clientTime:
           type: string
           format: date-time
-          description: Client clock at the time of the action. Stored as context only; the server clock is authoritative.
           example: 2026-11-30T03:30:00.000Z
+          description: Client clock at the time of the action. Stored as context only; the server clock is authoritative.
       additionalProperties: false
     AttendanceEvent:
       type: object
@@ -2907,6 +2909,7 @@ components:
             - ONLINE
             - OFFLINE
             - ERROR
+            - null
         lastHealthCheckAt:
           type: string
           nullable: true
@@ -3151,6 +3154,7 @@ components:
             - ONLINE
             - OFFLINE
             - ERROR
+            - null
         lastHealthCheckAt:
           type: string
           nullable: true
@@ -3325,14 +3329,16 @@ components:
           maxLength: 2048
       required:
         - action
+      additionalProperties:
+        nullable: true
     MediaMtxAuthResponse:
       type: object
       properties:
         expireAt:
           type: string
           format: date-time
-          description: "Present for an allowed viewer: the gateway closes the session at this instant"
           example: 2026-11-30T08:30:00.000Z
+          description: "Present for an allowed viewer: the gateway closes the session at this instant"
   parameters: {}
 paths:
   /health/live:
@@ -3420,6 +3426,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -3488,6 +3495,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -3558,6 +3566,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       responses:
@@ -3603,6 +3612,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       responses:
@@ -3671,6 +3681,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -3725,6 +3736,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       responses:
@@ -3776,6 +3788,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -3836,6 +3849,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -3935,6 +3949,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -4012,14 +4027,15 @@ paths:
           in: query
         - schema:
             type: string
-            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: name, createdAt'
             enum:
               - name:asc
               - name:desc
               - createdAt:asc
               - createdAt:desc
             default: name:asc
+            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: name, createdAt'
           required: false
+          description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: name, createdAt'
           name: sort
           in: query
         - schema:
@@ -4091,6 +4107,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -4218,6 +4235,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -4304,7 +4322,6 @@ paths:
           in: query
         - schema:
             type: string
-            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: fullName, email, createdAt, lastLoginAt'
             enum:
               - fullName:asc
               - fullName:desc
@@ -4315,7 +4332,9 @@ paths:
               - lastLoginAt:asc
               - lastLoginAt:desc
             default: fullName:asc
+            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: fullName, email, createdAt, lastLoginAt'
           required: false
+          description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: fullName, email, createdAt, lastLoginAt'
           name: sort
           in: query
         - schema:
@@ -4396,6 +4415,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -4532,6 +4552,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -4614,6 +4635,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -4681,6 +4703,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       responses:
@@ -4742,6 +4765,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       responses:
@@ -4810,14 +4834,15 @@ paths:
           in: query
         - schema:
             type: string
-            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: name, createdAt'
             enum:
               - name:asc
               - name:desc
               - createdAt:asc
               - createdAt:desc
             default: name:asc
+            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: name, createdAt'
           required: false
+          description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: name, createdAt'
           name: sort
           in: query
         - schema:
@@ -4884,6 +4909,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -5011,6 +5037,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -5086,6 +5113,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       responses:
@@ -5201,12 +5229,13 @@ paths:
           in: query
         - schema:
             type: string
-            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: createdAt'
             enum:
               - createdAt:asc
               - createdAt:desc
             default: createdAt:desc
+            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: createdAt'
           required: false
+          description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: createdAt'
           name: sort
           in: query
         - schema:
@@ -5329,14 +5358,15 @@ paths:
           in: query
         - schema:
             type: string
-            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: name, createdAt'
             enum:
               - name:asc
               - name:desc
               - createdAt:asc
               - createdAt:desc
             default: name:asc
+            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: name, createdAt'
           required: false
+          description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: name, createdAt'
           name: sort
           in: query
         - schema:
@@ -5414,6 +5444,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -5550,6 +5581,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -5631,6 +5663,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       responses:
@@ -5702,7 +5735,6 @@ paths:
           in: query
         - schema:
             type: string
-            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: employeeCode, lastName, createdAt'
             enum:
               - employeeCode:asc
               - employeeCode:desc
@@ -5711,7 +5743,9 @@ paths:
               - createdAt:asc
               - createdAt:desc
             default: employeeCode:asc
+            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: employeeCode, lastName, createdAt'
           required: false
+          description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: employeeCode, lastName, createdAt'
           name: sort
           in: query
         - schema:
@@ -5805,6 +5839,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -5979,6 +6014,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -6126,6 +6162,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -6214,6 +6251,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       responses:
@@ -6288,7 +6326,6 @@ paths:
           in: query
         - schema:
             type: string
-            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: name, startLocalTime, createdAt'
             enum:
               - name:asc
               - name:desc
@@ -6297,7 +6334,9 @@ paths:
               - createdAt:asc
               - createdAt:desc
             default: name:asc
+            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: name, startLocalTime, createdAt'
           required: false
+          description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: name, startLocalTime, createdAt'
           name: sort
           in: query
         - schema:
@@ -6372,6 +6411,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -6499,6 +6539,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -6574,6 +6615,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       responses:
@@ -6810,6 +6852,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
         - schema:
@@ -6818,6 +6861,7 @@ paths:
             maxLength: 128
             description: Unique key per logical operation (UUID recommended)
           required: true
+          description: Unique key per logical operation (UUID recommended)
           name: Idempotency-Key
           in: header
       requestBody:
@@ -6891,6 +6935,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
         - schema:
@@ -6899,6 +6944,7 @@ paths:
             maxLength: 128
             description: Unique key per logical operation (UUID recommended)
           required: true
+          description: Unique key per logical operation (UUID recommended)
           name: Idempotency-Key
           in: header
       requestBody:
@@ -6966,6 +7012,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
         - schema:
@@ -6974,6 +7021,7 @@ paths:
             maxLength: 128
             description: Unique key per logical operation (UUID recommended)
           required: true
+          description: Unique key per logical operation (UUID recommended)
           name: Idempotency-Key
           in: header
       requestBody:
@@ -7041,6 +7089,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
         - schema:
@@ -7049,6 +7098,7 @@ paths:
             maxLength: 128
             description: Unique key per logical operation (UUID recommended)
           required: true
+          description: Unique key per logical operation (UUID recommended)
           name: Idempotency-Key
           in: header
       requestBody:
@@ -7129,14 +7179,15 @@ paths:
           in: query
         - schema:
             type: string
-            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: localWorkDate, netWorkSeconds'
             enum:
               - localWorkDate:asc
               - localWorkDate:desc
               - netWorkSeconds:asc
               - netWorkSeconds:desc
             default: localWorkDate:desc
+            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: localWorkDate, netWorkSeconds'
           required: false
+          description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: localWorkDate, netWorkSeconds'
           name: sort
           in: query
         - schema:
@@ -7313,6 +7364,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -7491,6 +7543,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -7628,6 +7681,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -7710,6 +7764,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -7786,6 +7841,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       responses:
@@ -7853,9 +7909,10 @@ paths:
             type: string
             format: date
             pattern: ^\d{4}-\d{2}-\d{2}$
-            description: "Default: today in the organization timezone"
             example: 2026-11-30
+            description: "Default: today in the organization timezone"
           required: false
+          description: "Default: today in the organization timezone"
           name: date
           in: query
       responses:
@@ -7963,6 +8020,7 @@ paths:
               - ABSENT
             description: PRESENT also matches on-time days still in progress. Ignored by the working-hours report.
           required: false
+          description: PRESENT also matches on-time days still in progress. Ignored by the working-hours report.
           name: status
           in: query
       responses:
@@ -8075,6 +8133,7 @@ paths:
               - ABSENT
             description: PRESENT also matches on-time days still in progress. Ignored by the working-hours report.
           required: false
+          description: PRESENT also matches on-time days still in progress. Ignored by the working-hours report.
           name: status
           in: query
       responses:
@@ -8225,6 +8284,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -8310,7 +8370,6 @@ paths:
           in: query
         - schema:
             type: string
-            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: name, status, createdAt'
             enum:
               - name:asc
               - name:desc
@@ -8319,7 +8378,9 @@ paths:
               - createdAt:asc
               - createdAt:desc
             default: name:asc
+            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: name, status, createdAt'
           required: false
+          description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: name, status, createdAt'
           name: sort
           in: query
         - schema:
@@ -8404,6 +8465,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -8537,6 +8599,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -8621,6 +8684,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       responses:
@@ -8679,6 +8743,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       responses:
@@ -8875,6 +8940,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       requestBody:
@@ -8956,6 +9022,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       responses:
@@ -9038,6 +9105,7 @@ paths:
             type: string
             description: Must equal the `cctv_csrf` cookie
           required: true
+          description: Must equal the `cctv_csrf` cookie
           name: X-CSRF-Token
           in: header
       responses:

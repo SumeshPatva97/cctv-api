@@ -73,7 +73,7 @@ function fromZod(schema: z.ZodTypeAny): Shape {
   }
   if (schema instanceof z.ZodUnknown || schema instanceof z.ZodAny)
     return { kind: 'unknown', nullable: true };
-  throw new Error(`Unsupported contract schema: ${(schema._def as { typeName: string }).typeName}`);
+  throw new Error(`Unsupported contract schema: ${schema._zod.def.type}`);
 }
 
 /** A schema object of the generated document (`$ref`, `allOf`, `oneOf`/`anyOf` resolved). */
