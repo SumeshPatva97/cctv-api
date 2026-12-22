@@ -362,7 +362,18 @@ No credentials, RTSP URLs, video or personal data beyond the above are ever sent
 
 ## 9a. Clarifications added during implementation (no response shape changed)
 
-- **Privilege ceiling** (`403 FORBIDDEN`): a caller can only grant, revoke or put into a role permissions they themselves hold organization-wide, and can only manage users whose permissions are within their own. (Otherwise an ADMIN could grant itself SUPER_ADMIN.)
+- **Privilege ceiling** (`403 FORBIDDEN`): a caller can only grant, revoke or put into a role permissions they themselves hold organization-wide **at a data scope at least as wide** (ORGANIZATION > TEAM > SELF; the scope comparison applies to `employees:*`, `attendance:read`, `attendance:manage`, `corrections:review`, `reports:*`), and can only manage users whose permissions are within their own. A role beyond the caller's ceiling cannot be changed in any field or deleted. (Otherwise an ADMIN could grant itself SUPER_ADMIN.)
+- `Role.isPrivileged` is always `true` for a role holding any `*:manage` permission, whatever was sent; MFA enforcement follows the effective value.
+- A caller cannot change the employee link of their own login: `PATCH /users/:self { employeeId }` and `PATCH /employees/:id { userId }` involving the caller's own login → `403 FORBIDDEN` (another administrator must do it).
+- TEAM scope of a caller whose own employee record is `TERMINATED` shrinks to that record only.
+- Refresh tokens: re-use of **any** superseded refresh token (beyond a 10 s grace for the immediately preceding one) → `401 SESSION_REVOKED` and the session is revoked. A TOTP code and an `mfaToken` are each accepted once at login. Unknown e-mail addresses are counted and locked exactly like real accounts (no account enumeration).
+- Dates and timestamps must lie in `1900-01-01 … 2999-12-31`, otherwise `400 VALIDATION_ERROR`.
+- `sort` exists only on sites, users, roles, departments, employees, shifts, attendance, cameras and audit-logs. Unknown **query** parameters are ignored (bodies stay strict).
+- `GET /permissions` and `GET /employees/:employeeId/shift-assignments` return `{ data: [...] }` without `meta`.
+- Adjustments/corrections: `endedAt <= startedAt` with both values in the body → `400`; against a stored value → `422`. Cancelling someone else's correction → `403`.
+- Reports: `status=PRESENT` also returns `IN_PROGRESS` rows; `status` is ignored by `/reports/working-hours`; `meta.summary.present` includes late days. Nullable report fields: `departmentName`, `shiftName`, `firstCheckInAt`, `lastCheckOutAt`; camera-health `uptimePercent`, `lastHealthCheckAt`, `lastOnlineAt` (null when there were no checks).
+- Audit log rows: `entityId`, `requestId`, `ipAddress` are nullable; `metadata` is an object or `null`.
+- `correction.updated` reaches the requester, organization-wide reviewers (organization room), site reviewers (site room) and TEAM reviewers individually — never a reviewer who could not open the correction.
 - `reset-password` / `reset-mfa` on yourself → `409 CONFLICT` (use the account security flow).
 - IDs inside a request body (role, site, employee, department, shift, user…) that are unknown or belong to another tenant → `422 UNPROCESSABLE` with `details[].path`. IDs in the URL path → `404`.
 - Wrong current password or TOTP code on `change-password` / `mfa/enable` / `mfa/disable` → `401 INVALID_CREDENTIALS` (the session stays valid; do not redirect to login for this code). Wrong MFA codes at login count toward lockout.
