@@ -20,15 +20,12 @@ import {
  * workforce modules (departments, employees, shifts, attendance, corrections, dashboard,
  * reports).
  *
- * `it(...)`      positive controls (pass against the reviewed code, fail if a control regresses).
- * `finding(...)` asserts the SECURE behaviour for a defect found in the review. Skipped by
- *                default; run with SECURITY_FINDINGS=1 to see it fail until the source is fixed
- *                (docs/ops/SECURITY-REVIEW.md, B-nn).
+ * Every test is an `it(...)`: positive controls (fail if a control regresses), and the regression
+ * test of the finding that was fixed (B-04 — docs/ops/SECURITY-REVIEW.md), which keeps its id in
+ * the title.
  *
  * tests/setup/setup.ts only resets the database for tests/integration/**, so this file does it.
  */
-
-const finding = process.env.SECURITY_FINDINGS === '1' ? it : it.skip;
 
 useControlledClock();
 
@@ -521,7 +518,8 @@ describe('data scope — TEAM, site-limited and SELF callers inside one organiza
 });
 
 describe('offboarding', () => {
-  finding('B-04 a manager whose employee record is TERMINATED loses access to the team', async () => {
+  // Fixed finding B-04 — kept as a regression test.
+  it('B-04 a manager whose employee record is TERMINATED loses access to the team', async () => {
     const w = await world();
     const reportCorrectionId = await fileCorrection(await loginAs(w.report.user), w.report.employee.id);
     const manager = await loginAs(w.manager.user);

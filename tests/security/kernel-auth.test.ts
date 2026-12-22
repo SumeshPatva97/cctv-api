@@ -1,9 +1,9 @@
 import { authenticator } from 'otplib';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ACCESS_COOKIE, REFRESH_COOKIE } from '../../src/common/auth/cookies';
 import { signMfaToken } from '../../src/common/auth/tokens';
 import { resetRateLimiters } from '../../src/common/middleware/rate-limit';
-import { MAX_FAILED_LOGINS } from '../../src/modules/auth/auth.service';
+import { LOCKOUT_SECONDS, MAX_FAILED_LOGINS } from '../../src/modules/auth/auth.service';
 import { runSeed } from '../../src/seed/seed';
 import { ApiClient, loginAs, type ErrorBody } from '../helpers/api';
 import { prisma, truncateAllTables } from '../helpers/db';
@@ -13,10 +13,12 @@ import { TEST_PASSWORD, createOrganization, createUserWithRole } from '../helper
  * Security review — authentication, session and MFA (fork A; findings are documented in
  * docs/ops/SECURITY-REVIEW.md under the same ids).
  *
- * `it(...)`       = a control that was verified and must keep passing.
- * `finding(...)`  = asserts the SECURE behaviour for an open finding. Skipped by default so the
- *                   suite stays green; run with SECURITY_FINDINGS=1 to see it fail until the
- *                   application code is fixed.
+ * `it(...)`       = a control that was verified and must keep passing. Findings that were fixed
+ *                   and re-verified live on as ordinary tests in the "fixed findings (regression)"
+ *                   block, with their id in the title.
+ * `finding(...)`  = asserts the SECURE behaviour for a finding that is still OPEN. Skipped by
+ *                   default so the suite stays green; run with SECURITY_FINDINGS=1 to see it fail
+ *                   until the application code is fixed.
  */
 const finding = process.env.SECURITY_FINDINGS === '1' ? it : it.skip;
 
@@ -116,8 +118,8 @@ describe('controls: sessions and cookies', () => {
   });
 });
 
-describe('open findings: authentication', () => {
-  finding('A-01 a refresh token two rotations old is treated as theft and revokes the session', async () => {
+describe('fixed findings (regression): authentication', () => {
+  it('A-01 a refresh token two rotations old is treated as theft and revokes the session', async () => {
     const org = await createOrganization();
     const user = await createUserWithRole(org, 'EMPLOYEE');
     const victim = await loginAs(user);
@@ -135,8 +137,8 @@ describe('open findings: authentication', () => {
     const session = await prisma.session.findUniqueOrThrow({ where: { id: victim.sessionId as string } });
 
     // Secure behaviour: re-use of ANY superseded token of the family ends the session, so the
-    // thief loses access. Today the token is simply "unknown" (401 UNAUTHENTICATED) and the
-    // thief keeps a live session for up to 30 days.
+    // thief loses access. Before the fix the token was simply "unknown" (401 UNAUTHENTICATED)
+    // and the thief kept a live session for up to 30 days.
     const thiefStillIn = (await thief.get('/api/v1/auth/me')).status === 200;
     expect({ code: errorCode(response), sessionRevoked: session.revokedAt !== null, thiefStillIn }).toEqual({
       code: 'SESSION_REVOKED',
@@ -145,29 +147,26 @@ describe('open findings: authentication', () => {
     });
   });
 
-  finding(
-    'A-03 login answers identically for unknown and existing e-mails after repeated failures',
-    async () => {
-      const org = await createOrganization();
-      const user = await createUserWithRole(org, 'EMPLOYEE');
-      const client = new ApiClient();
+  it('A-03 login answers identically for unknown and existing e-mails after repeated failures', async () => {
+    const org = await createOrganization();
+    const user = await createUserWithRole(org, 'EMPLOYEE');
+    const client = new ApiClient();
 
-      const probe = async (email: string): Promise<number[]> => {
-        const statuses: number[] = [];
-        for (let attempt = 0; attempt < MAX_FAILED_LOGINS + 1; attempt += 1) {
-          statuses.push((await client.login(email, 'wrong-password')).status);
-        }
-        return statuses;
-      };
-      const existing = await probe(user.email);
-      const unknown = await probe('does-not-exist@test.local');
-      // Today: existing → [401,401,401,401,423,423], unknown → [401 × 6]: the 423 reveals which
-      // addresses are registered (and lets anyone keep a known account locked).
-      expect(existing).toEqual(unknown);
-    },
-  );
+    const probe = async (email: string): Promise<number[]> => {
+      const statuses: number[] = [];
+      for (let attempt = 0; attempt < MAX_FAILED_LOGINS + 1; attempt += 1) {
+        statuses.push((await client.login(email, 'wrong-password')).status);
+      }
+      return statuses;
+    };
+    const existing = await probe(user.email);
+    const unknown = await probe('does-not-exist@test.local');
+    // Before the fix: existing → [401,401,401,401,423,423], unknown → [401 × 6]: the 423 revealed
+    // which addresses are registered.
+    expect(existing).toEqual(unknown);
+  });
 
-  finding('A-04 a TOTP code is accepted only once (no replay inside its validity window)', async () => {
+  it('A-04 a TOTP code is accepted only once (no replay inside its validity window)', async () => {
     const org = await createOrganization();
     const user = await createUserWithRole(org, 'ADMIN');
     const secret = await enrolMfa(await loginAs(user));
@@ -188,7 +187,7 @@ describe('open findings: authentication', () => {
     expect(replay.status).toBe(401);
   });
 
-  finding('A-04 an mfaToken is single-use', async () => {
+  it('A-04 an mfaToken is single-use', async () => {
     const org = await createOrganization();
     const user = await createUserWithRole(org, 'ADMIN');
     const secret = await enrolMfa(await loginAs(user));
@@ -209,7 +208,7 @@ describe('open findings: authentication', () => {
     expect(reused.status).toBe(401);
   });
 
-  finding('A-02 the production bootstrap enforces MFA for privileged roles', async () => {
+  it('A-02 the production bootstrap enforces MFA for privileged roles', async () => {
     await runSeed(prisma, {
       NODE_ENV: 'production',
       ALLOW_PRODUCTION_SEED: 'bootstrap',
@@ -217,23 +216,56 @@ describe('open findings: authentication', () => {
       BOOTSTRAP_ADMIN_PASSWORD: 'A-Long-Bootstrap-Passphrase-1',
     } as NodeJS.ProcessEnv);
     const organization = await prisma.organization.findFirstOrThrow();
-    // Plan doc 08 §1: "MFA for privileged roles". Today the bootstrap organization is created
-    // with enforceMfaForPrivilegedRoles=false, so the first super admin is password-only.
+    // Plan doc 08 §1: "MFA for privileged roles". Before the fix the bootstrap organization was
+    // created with enforceMfaForPrivilegedRoles=false, so the first super admin was password-only.
     expect(organization.settings).toMatchObject({ enforceMfaForPrivilegedRoles: true });
   });
 
-  finding('A-10 simultaneous wrong passwords cannot out-run the lockout', async () => {
+  it('A-10 simultaneous wrong passwords cannot out-run the lockout', async () => {
     const org = await createOrganization();
     const user = await createUserWithRole(org, 'EMPLOYEE');
     const client = new ApiClient();
     await client.fetchCsrf();
 
-    // Ten guesses fired at once: every one of them is evaluated before the fifth failure locks
-    // the account, so the right password in position 10 still signs in.
+    // Ten guesses fired at once: before the fix every one of them was evaluated before the fifth
+    // failure locked the account, so the right password in position 10 still signed in.
     const guesses = [...Array<string>(9).fill('wrong-password'), TEST_PASSWORD];
     const responses = await Promise.all(
       guesses.map((password) => client.post('/api/v1/auth/login', { email: user.email, password })),
     );
     expect(responses[9]?.status).not.toBe(200);
   });
+});
+
+describe('open findings: authentication', () => {
+  finding(
+    'D-01 pausing before the fifth failure does not tell a registered e-mail from an unknown one',
+    async () => {
+      const org = await createOrganization();
+      const user = await createUserWithRole(org, 'EMPLOYEE');
+      const client = new ApiClient();
+      const unknownEmail = 'does-not-exist@test.local';
+      const attempt = async (email: string) => (await client.login(email, 'wrong-password')).status;
+
+      const start = Date.now();
+      vi.useFakeTimers({ toFake: ['Date'], now: start });
+      try {
+        const existing: number[] = [];
+        const unknown: number[] = [];
+        for (let count = 0; count < MAX_FAILED_LOGINS - 1; count += 1) {
+          existing.push(await attempt(user.email));
+          unknown.push(await attempt(unknownEmail));
+        }
+        // The failures of an address without an account are forgotten LOCKOUT_SECONDS after the
+        // last one (common/auth/ephemeral.ts); users.failed_login_count never expires. So after a
+        // pause the fifth failure answers 423 for a registered address and 401 for an unknown one.
+        vi.setSystemTime(start + (LOCKOUT_SECONDS + 60) * 1000);
+        existing.push(await attempt(user.email));
+        unknown.push(await attempt(unknownEmail));
+        expect(existing).toEqual(unknown);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 });

@@ -5,9 +5,8 @@ import { ConfigError, loadConfig } from '../../src/config';
 /**
  * Security review — production configuration validation (fork A; ids match
  * docs/ops/SECURITY-REVIEW.md). Pure unit tests: no database.
- * See kernel-auth.test.ts for the meaning of `finding(...)`.
+ * Every finding of this file is fixed; the tests that proved them are kept as regression tests.
  */
-const finding = process.env.SECURITY_FINDINGS === '1' ? it : it.skip;
 
 const secret = () => randomBytes(48).toString('base64url');
 
@@ -58,18 +57,19 @@ describe('controls: production configuration', () => {
   });
 });
 
-describe('open findings: production configuration', () => {
-  finding('A-09 production refuses to boot when TRUST_PROXY was never decided', () => {
+describe('fixed findings (regression): production configuration', () => {
+  it('A-09 production refuses to boot when TRUST_PROXY was never decided', () => {
     // Behind the reverse proxy the default (false) makes req.ip the proxy address: the per-IP
     // login limit becomes ONE shared bucket for all users and audit/session rows record the
-    // proxy. An explicit value ("false" for a directly exposed API, "1" behind one proxy) should
-    // be mandatory in production.
+    // proxy. An explicit value ("false" for a directly exposed API, "1" behind one proxy) is
+    // therefore mandatory in production.
     expect(() => loadConfig(prodEnv({ TRUST_PROXY: undefined }))).toThrow(/TRUST_PROXY/);
   });
 
-  finding('A-11 production rejects low-entropy encryption keys and plain-http public stream URLs', () => {
-    // 32 printable ASCII characters are accepted as an AES key today (only a single repeated
-    // byte is refused), and the browser-facing WHEP base URL may be http:// in production.
+  it('A-11 production rejects low-entropy encryption keys and plain-http public stream URLs', () => {
+    // Before the fix 32 printable ASCII characters were accepted as an AES key (only a single
+    // repeated byte was refused), and the browser-facing WHEP base URL could be http:// in
+    // production.
     const boots = (env: NodeJS.ProcessEnv): boolean => {
       try {
         loadConfig(env);

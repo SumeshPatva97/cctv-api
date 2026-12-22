@@ -18,14 +18,11 @@ import {
  * Security review (fork B) — reports, dashboard and CSV export: authorization identical to the
  * lists, bounded cost, rate limit, formula injection, response headers.
  *
- * `it(...)`      positive controls (pass against the reviewed code).
- * `finding(...)` asserts the SECURE behaviour for a defect found in the review. Skipped by
- *                default; run with SECURITY_FINDINGS=1 to see it fail until the source is fixed
- *                (docs/ops/SECURITY-REVIEW.md, B-nn).
+ * Every test is an `it(...)`: positive controls, and the regression test of the finding that was
+ * fixed (B-03 — docs/ops/SECURITY-REVIEW.md), which keeps its id in the title.
  *
  * tests/setup/setup.ts only resets the database for tests/integration/**, so this file does it.
  */
-const finding = process.env.SECURITY_FINDINGS === '1' ? it : it.skip;
 
 useControlledClock();
 
@@ -374,32 +371,30 @@ describe('export authorization, headers, limits and audit', () => {
     expect(operator.cameras?.total).toBe(1);
   });
 
-  finding(
-    'B-03 an out-of-range calendar date is a validation error (400), never a server error',
-    async () => {
-      const w = await world();
-      const admin = await loginAs(w.admin);
-      const worker = await loginAs(w.report.user);
-      const statuses: Record<string, number> = {};
-      for (const path of [
-        '/api/v1/reports/attendance?from=0000-01-01&to=0000-01-02',
-        '/api/v1/reports/working-hours?from=0000-01-01&to=0000-01-02',
-        '/api/v1/dashboard/summary?date=0000-01-01',
-        '/api/v1/dashboard/summary?date=0001-01-01',
-      ]) {
-        statuses[path] = (await admin.get(path)).status;
-      }
-      statuses['POST /attendance/corrections (year 0000)'] = (
-        await worker.post('/api/v1/attendance/corrections', {
-          localWorkDate: '0000-01-01',
-          change: { type: 'ADD_SESSION', startedAt: '0000-01-01T03:00:00Z', endedAt: '0000-01-01T09:00:00Z' },
-          reason: 'Out of range date',
-        })
-      ).status;
-      statuses['POST /reports/exports (year 0000)'] = (
-        await admin.post(EXPORTS, { report: 'attendance', filters: { from: '0000-01-01', to: '0000-01-02' } })
-      ).status;
-      expect(Object.entries(statuses).filter(([, status]) => status >= 500)).toEqual([]);
-    },
-  );
+  // Fixed finding B-03 — kept as a regression test.
+  it('B-03 an out-of-range calendar date is a validation error (400), never a server error', async () => {
+    const w = await world();
+    const admin = await loginAs(w.admin);
+    const worker = await loginAs(w.report.user);
+    const statuses: Record<string, number> = {};
+    for (const path of [
+      '/api/v1/reports/attendance?from=0000-01-01&to=0000-01-02',
+      '/api/v1/reports/working-hours?from=0000-01-01&to=0000-01-02',
+      '/api/v1/dashboard/summary?date=0000-01-01',
+      '/api/v1/dashboard/summary?date=0001-01-01',
+    ]) {
+      statuses[path] = (await admin.get(path)).status;
+    }
+    statuses['POST /attendance/corrections (year 0000)'] = (
+      await worker.post('/api/v1/attendance/corrections', {
+        localWorkDate: '0000-01-01',
+        change: { type: 'ADD_SESSION', startedAt: '0000-01-01T03:00:00Z', endedAt: '0000-01-01T09:00:00Z' },
+        reason: 'Out of range date',
+      })
+    ).status;
+    statuses['POST /reports/exports (year 0000)'] = (
+      await admin.post(EXPORTS, { report: 'attendance', filters: { from: '0000-01-01', to: '0000-01-02' } })
+    ).status;
+    expect(Object.entries(statuses).filter(([, status]) => status >= 500)).toEqual([]);
+  });
 });

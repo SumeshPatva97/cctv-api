@@ -15,6 +15,7 @@ import * as userSchemas from '../../src/modules/users/users.schema';
 import { loginAs, type ErrorBody } from '../helpers/api';
 import { prisma, truncateAllTables } from '../helpers/db';
 import {
+  createDepartment,
   createEmployee,
   createOrganization,
   createRole,
@@ -26,7 +27,8 @@ import {
 /**
  * Security review — authorization kernel: privilege ceiling of `users:manage` / `roles:manage`,
  * mass assignment and MFA enforcement (fork A; ids match docs/ops/SECURITY-REVIEW.md).
- * See kernel-auth.test.ts for the meaning of `finding(...)`.
+ * See kernel-auth.test.ts for the meaning of `finding(...)` (open findings only; fixed ones are
+ * ordinary tests in the "fixed findings (regression)" block).
  */
 const finding = process.env.SECURITY_FINDINGS === '1' ? it : it.skip;
 
@@ -235,8 +237,8 @@ describe('controls: privilege ceiling', () => {
   });
 });
 
-describe('open findings: authorization kernel', () => {
-  finding('A-05 users:manage cannot be used to widen the own data scope (TEAM → ORGANIZATION)', async () => {
+describe('fixed findings (regression): authorization kernel', () => {
+  it('A-05 users:manage cannot be used to widen the own data scope (TEAM → ORGANIZATION)', async () => {
     const org = await createOrganization();
     const teamAdminRole = await createRole(org.organization.id, {
       dataScope: 'TEAM',
@@ -249,8 +251,8 @@ describe('open findings: authorization kernel', () => {
     const teamAdmin = await createUser(org.organization.id, { grants: [{ roleId: teamAdminRole.id }] });
     const client = await loginAs(teamAdmin);
 
-    // The ceiling compares permission KEYS only: "attendance:read" is held (TEAM scope), so the
-    // caller may grant themselves the same key with ORGANIZATION scope.
+    // Before the fix the ceiling compared permission KEYS only: "attendance:read" is held (TEAM
+    // scope), so the caller could grant themselves the same key with ORGANIZATION scope.
     const response = await client.patch(`/api/v1/users/${teamAdmin.id}`, {
       roles: [
         { roleId: teamAdminRole.id, siteId: null },
@@ -260,30 +262,28 @@ describe('open findings: authorization kernel', () => {
     expect(response.status).toBe(403);
   });
 
-  finding(
-    'A-06 roles:manage cannot change scope or flags of a role that exceeds the own permissions',
-    async () => {
-      const org = await createOrganization();
-      const roleEditorRole = await createRole(org.organization.id, {
-        permissions: ['roles:read', 'roles:manage'],
-      });
-      const bigRole = await createRole(org.organization.id, {
-        dataScope: 'TEAM',
-        isPrivileged: true,
-        permissions: ['users:manage', 'attendance:read', 'attendance:manage'],
-      });
-      const client = await loginAs(
-        await createUser(org.organization.id, { grants: [{ roleId: roleEditorRole.id }] }),
-      );
+  it('A-06 roles:manage cannot change scope or flags of a role that exceeds the own permissions', async () => {
+    const org = await createOrganization();
+    const roleEditorRole = await createRole(org.organization.id, {
+      permissions: ['roles:read', 'roles:manage'],
+    });
+    const bigRole = await createRole(org.organization.id, {
+      dataScope: 'TEAM',
+      isPrivileged: true,
+      permissions: ['users:manage', 'attendance:read', 'attendance:manage'],
+    });
+    const client = await loginAs(
+      await createUser(org.organization.id, { grants: [{ roleId: roleEditorRole.id }] }),
+    );
 
-      // With `permissions` in the body this is refused (403); without it the ceiling is skipped.
-      const widen = await client.patch(`/api/v1/roles/${bigRole.id}`, { dataScope: 'ORGANIZATION' });
-      const unflag = await client.patch(`/api/v1/roles/${bigRole.id}`, { isPrivileged: false });
-      expect([widen.status, unflag.status]).toEqual([403, 403]);
-    },
-  );
+    // With `permissions` in the body this was always refused (403); before the fix the ceiling
+    // was skipped without it.
+    const widen = await client.patch(`/api/v1/roles/${bigRole.id}`, { dataScope: 'ORGANIZATION' });
+    const unflag = await client.patch(`/api/v1/roles/${bigRole.id}`, { isPrivileged: false });
+    expect([widen.status, unflag.status]).toEqual([403, 403]);
+  });
 
-  finding('A-07 MFA enforcement follows the permissions of a role, not an author-chosen flag', async () => {
+  it('A-07 MFA enforcement follows the permissions of a role, not an author-chosen flag', async () => {
     const org = await createOrganization({ settings: { enforceMfaForPrivilegedRoles: true } });
     // Exactly what POST /roles stores when `isPrivileged` is omitted: false.
     const shadowAdminRole = await createRole(org.organization.id, {
@@ -295,22 +295,55 @@ describe('open findings: authorization kernel', () => {
     expect(errorCode(response)).toBe('MFA_ENROLLMENT_REQUIRED');
   });
 
+  it('A-08 users:manage alone cannot attach the own login to somebody else’s employee record', async () => {
+    const org = await createOrganization();
+    const userAdminRole = await createRole(org.organization.id, {
+      permissions: ['users:read', 'users:manage', 'attendance:self'],
+    });
+    const userAdmin = await createUser(org.organization.id, { grants: [{ roleId: userAdminRole.id }] });
+    const someone = await createEmployee(org.organization.id); // an employee without a login yet
+    const client = await loginAs(userAdmin);
+
+    // No employees:* permission was needed; afterwards attendance:self would act as that employee
+    // (check-in/out, history, correction requests in their name).
+    const response = await client.patch(`/api/v1/users/${userAdmin.id}`, { employeeId: someone.id });
+    const linked = await prisma.employee.findUniqueOrThrow({ where: { id: someone.id } });
+    expect({ status: response.status, linkedTo: linked.userId }).toEqual({ status: 403, linkedTo: null });
+  });
+});
+
+describe('open findings: authorization kernel', () => {
   finding(
-    'A-08 users:manage alone cannot attach the own login to somebody else’s employee record',
+    'D-04 departments:manage cannot be used to appoint oneself department manager and widen the own TEAM scope',
     async () => {
       const org = await createOrganization();
-      const userAdminRole = await createRole(org.organization.id, {
-        permissions: ['users:read', 'users:manage', 'attendance:self'],
+      // A team lead who may also maintain the department list: data permissions at TEAM scope.
+      const teamLeadRole = await createRole(org.organization.id, {
+        dataScope: 'TEAM',
+        permissions: ['employees:read', 'attendance:read', 'departments:read', 'departments:manage'],
       });
-      const userAdmin = await createUser(org.organization.id, { grants: [{ roleId: userAdminRole.id }] });
-      const someone = await createEmployee(org.organization.id); // an employee without a login yet
-      const client = await loginAs(userAdmin);
+      const teamLead = await createUser(org.organization.id, { grants: [{ roleId: teamLeadRole.id }] });
+      const ownRecord = await createEmployee(org.organization.id, { userId: teamLead.id });
+      const department = await createDepartment(org.organization.id);
+      const stranger = await createEmployee(org.organization.id, { departmentId: department.id });
+      const client = await loginAs(teamLead);
+      const strangerPath = `/api/v1/employees/${stranger.id}`;
 
-      // No employees:* permission is needed; afterwards attendance:self acts as that employee
-      // (check-in/out, history, correction requests in their name).
-      const response = await client.patch(`/api/v1/users/${userAdmin.id}`, { employeeId: someone.id });
-      const linked = await prisma.employee.findUniqueOrThrow({ where: { id: someone.id } });
-      expect({ status: response.status, linkedTo: linked.userId }).toEqual({ status: 403, linkedTo: null });
+      await client.get(strangerPath).expect(404); // not a report, not in a department the caller manages
+
+      // TEAM scope includes "members of departments the caller manages", and departments:manage
+      // decides who manages a department — including the caller's own employee record.
+      const appoint = await client.patch(`/api/v1/departments/${department.id}`, {
+        managerEmployeeId: ownRecord.id,
+      });
+      const afterwards = await client.get(strangerPath);
+
+      // Secure behaviour: the self-appointment is refused, or it does not widen the caller's scope.
+      expect({ appoint: appoint.status, strangerVisible: afterwards.status === 200 }).not.toEqual({
+        appoint: 200,
+        strangerVisible: true,
+      });
+      expect(afterwards.status).toBe(404);
     },
   );
 });

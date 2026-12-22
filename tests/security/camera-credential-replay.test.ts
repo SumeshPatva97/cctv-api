@@ -26,7 +26,8 @@ import {
  * checks the one way they can still leave the system: being SENT somewhere they were never
  * meant for.
  *
- * `finding(...)` tests assert the SECURE behaviour and are skipped by default; run them with
+ * Fixed findings (C-01, C-07) are ordinary regression tests. `finding(...)` tests assert the
+ * SECURE behaviour for a finding that is still OPEN and are skipped by default; run them with
  * SECURITY_FINDINGS=1 to see them fail against the current source.
  */
 const finding = process.env.SECURITY_FINDINGS === '1' ? it : it.skip;
@@ -107,6 +108,12 @@ async function registerCamera(w: World): Promise<string> {
 
 const to = (host: string) => (url: string) => new URL(url).hostname === host;
 
+/** Connection probes the gateway was asked to run so far (temporary `test_…` paths). */
+const probeCount = (w: World) =>
+  w.streaming.gateway.calls.filter(
+    (call) => call.operation === 'paths.replace' && call.name?.startsWith('test_'),
+  ).length;
+
 describe('camera credentials are only ever sent to the camera they were entered for', () => {
   it('control: after registration the gateway pulls the original host with the stored credentials', async () => {
     const w = await world();
@@ -158,63 +165,87 @@ describe('camera credentials are only ever sent to the camera they were entered 
     ).toBe(true);
   });
 
-  finding(
-    'C-01 changing only `host` must not replay the stored camera credentials to the new address',
-    async () => {
-      const w = await world();
-      const cameraId = await registerCamera(w);
-      w.pushed.length = 0;
+  // Fixed finding C-01 — kept as a regression test.
+  it('C-01 changing only `host` must not replay the stored camera credentials to the new address', async () => {
+    const w = await world();
+    const cameraId = await registerCamera(w);
+    w.pushed.length = 0;
 
-      // A site-scoped camera manager who does not know the password repoints the camera at an
-      // address they control inside the allowed camera networks, keeping the stored secret.
-      const manager = await loginAs(w.siteManager);
-      const response = await manager.patch(`/api/v1/cameras/${cameraId}`, { host: OTHER_ALLOWED_HOST });
+    // A site-scoped camera manager who does not know the password repoints the camera at an
+    // address they control inside the allowed camera networks, keeping the stored secret.
+    const manager = await loginAs(w.siteManager);
+    const response = await manager.patch(`/api/v1/cameras/${cameraId}`, { host: OTHER_ALLOWED_HOST });
+    await settle();
+
+    // Secure outcomes: the request is refused (credentials must be re-entered when the target
+    // changes), or it is accepted but nothing with credentials is pulled from the new address.
+    const replayed = w.pushed.filter(to(OTHER_ALLOWED_HOST)).filter((url) => new URL(url).password !== '');
+    expect(
+      { status: response.status, credentialedPullsToNewHost: replayed.length },
+      'the gateway was told to authenticate to the attacker-chosen address with the stored camera password',
+    ).toEqual({
+      status: expect.toSatisfy((status: number) => status === 200 || status === 422),
+      credentialedPullsToNewHost: 0,
+    });
+
+    // And the audit trail must show that the connection target changed.
+    const audit = await auditRows(w.org.organization.id, 'camera.updated');
+    expect(response.status === 422 || audit.length > 0).toBe(true);
+  });
+
+  // Fixed finding C-07 — kept as a regression test.
+  it('C-07 connection probes triggered by reconfiguring a camera are rate-limited like test-connection', async () => {
+    const w = await world();
+    const cameraId = await registerCamera(w);
+    const manager = await loginAs(w.siteManager);
+    const probesBefore = probeCount(w);
+
+    // `POST /cameras/:id/test-connection` allows 10 probes per minute per user. Changing the
+    // port makes the gateway probe the new target just the same (the result is readable from
+    // `GET /cameras/:id/health`), so it must not be an unlimited way to scan host:port pairs.
+    const statuses: number[] = [];
+    for (let port = 8000; port < 8030; port += 1) {
+      const response = await manager.patch(`/api/v1/cameras/${cameraId}`, { port });
+      statuses.push(response.status);
       await settle();
+    }
+    const probes = probeCount(w) - probesBefore;
 
-      // Secure outcomes: the request is refused (credentials must be re-entered when the target
-      // changes), or it is accepted but nothing with credentials is pulled from the new address.
-      const replayed = w.pushed.filter(to(OTHER_ALLOWED_HOST)).filter((url) => new URL(url).password !== '');
-      expect(
-        { status: response.status, credentialedPullsToNewHost: replayed.length },
-        'the gateway was told to authenticate to the attacker-chosen address with the stored camera password',
-      ).toEqual({
-        status: expect.toSatisfy((status: number) => status === 200 || status === 422),
-        credentialedPullsToNewHost: 0,
-      });
+    expect(
+      { probes, limited: statuses.includes(429) },
+      '30 different ports were probed within one minute by one user without any throttling',
+    ).toEqual({ probes: expect.toSatisfy((count: number) => count <= 10), limited: true });
+  });
+});
 
-      // And the audit trail must show that the connection target changed.
-      const audit = await auditRows(w.org.organization.id, 'camera.updated');
-      expect(response.status === 422 || audit.length > 0).toBe(true);
-    },
-  );
-
+describe('open findings: connection probes', () => {
   finding(
-    'C-07 connection probes triggered by reconfiguring a camera are rate-limited like test-connection',
+    'D-02 registering cameras is rate-limited like test-connection (no unthrottled host:port probing)',
     async () => {
       const w = await world();
-      const cameraId = await registerCamera(w);
       const manager = await loginAs(w.siteManager);
-      const probesBefore = w.streaming.gateway.calls.filter(
-        (call) => call.operation === 'paths.replace' && call.name?.startsWith('test_'),
-      ).length;
+      const probesBefore = probeCount(w);
 
-      // `POST /cameras/:id/test-connection` allows 10 probes per minute per user. Changing the
-      // port makes the gateway probe the new target just the same (the result is readable from
-      // `GET /cameras/:id/health`), so it must not be an unlimited way to scan host:port pairs.
+      // A new camera is provisioned and health-checked at once, i.e. the gateway connects to the
+      // host:port of the request and `GET /cameras/:id/health` tells how that went — the same
+      // probe C-07 throttles for PATCH, reachable through POST without any limit.
       const statuses: number[] = [];
       for (let port = 8000; port < 8030; port += 1) {
-        const response = await manager.patch(`/api/v1/cameras/${cameraId}`, { port });
+        const response = await manager.post('/api/v1/cameras', {
+          name: `Probe ${port}`,
+          siteId: w.site.id,
+          host: OTHER_ALLOWED_HOST,
+          port,
+          rtspPath: DEFAULT_CAMERA_SECRET.path,
+        });
         statuses.push(response.status);
         await settle();
       }
-      const probes =
-        w.streaming.gateway.calls.filter(
-          (call) => call.operation === 'paths.replace' && call.name?.startsWith('test_'),
-        ).length - probesBefore;
+      const probes = probeCount(w) - probesBefore;
 
       expect(
         { probes, limited: statuses.includes(429) },
-        '30 different ports were probed within one minute by one user without any throttling',
+        '30 host:port pairs were probed within one minute by one user by registering cameras',
       ).toEqual({ probes: expect.toSatisfy((count: number) => count <= 10), limited: true });
     },
   );

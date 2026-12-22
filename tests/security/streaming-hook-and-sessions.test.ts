@@ -25,10 +25,8 @@ import {
  * Independent security review (docs/ops/SECURITY-REVIEW.md) — stream sessions and the internal
  * MediaMTX authorization hook (`POST /internal/mediamtx/auth`).
  *
- * `finding(...)` tests assert the SECURE behaviour and are skipped by default; run them with
- * SECURITY_FINDINGS=1 to see them fail against the current source.
+ * The one finding of this file (C-02) is fixed; its test is kept as a regression test.
  */
-const finding = process.env.SECURITY_FINDINGS === '1' ? it : it.skip;
 
 type Session = { sessionId: string; cameraId: string; whepUrl: string; token: string; expiresAt: string };
 
@@ -248,7 +246,8 @@ describe('stream tokens', () => {
     expect(await prisma.streamSession.count()).toBe(0);
   });
 
-  finding('C-02 signing out ends the stream sessions issued in that login session', async () => {
+  // Fixed finding C-02 — kept as a regression test.
+  it('C-02 signing out ends the stream sessions issued in that login session', async () => {
     const w = await world();
     const client = await loginAs(w.operator);
     const session = await start(client, w.camA.id);

@@ -19,14 +19,11 @@ import {
  * Security review (fork B) — integrity of attendance records: who can write whose attendance,
  * with which time, how often, and whether history can be rewritten.
  *
- * `it(...)`      positive controls (pass against the reviewed code).
- * `finding(...)` asserts the SECURE behaviour for a defect found in the review. Skipped by
- *                default so the suite stays green; run with SECURITY_FINDINGS=1 to see it fail
- *                until the application source is fixed (docs/ops/SECURITY-REVIEW.md, B-nn).
+ * Every test is an `it(...)`: positive controls, and the regression tests of the findings that
+ * were fixed (B-01, B-02 — docs/ops/SECURITY-REVIEW.md), which keep their id in the title.
  *
  * tests/setup/setup.ts only resets the database for tests/integration/**, so this file does it.
  */
-const finding = process.env.SECURITY_FINDINGS === '1' ? it : it.skip;
 
 useControlledClock();
 
@@ -302,39 +299,35 @@ describe('corrections and adjustments — segregation of duties and append-only 
     ).rejects.toThrow(/append-only/);
   });
 
-  finding(
-    'B-01 an administrator cannot adjust their own attendance by unlinking their login first',
-    async () => {
-      const w = await world();
-      await recordSession(w.adminWorker.employee, at(`${MONDAY} 09:40`), at(`${MONDAY} 18:00`));
-      setClock('2026-12-02 12:00');
-      const client = await loginAs(w.adminWorker.user);
-      const ownEmployee = `/api/v1/employees/${w.adminWorker.employee.id}`;
-      const session = await sessionOf(w.adminWorker.employee.id);
-      const adjustment = {
-        employeeId: w.adminWorker.employee.id,
-        change: { type: 'EDIT_SESSION', workSessionId: session.id, startedAt: iso(`${MONDAY} 09:00`) },
-        reason: 'Fixing my own late arrival',
-      };
+  // Fixed finding B-01 — kept as a regression test.
+  it('B-01 an administrator cannot adjust their own attendance by unlinking their login first', async () => {
+    const w = await world();
+    await recordSession(w.adminWorker.employee, at(`${MONDAY} 09:40`), at(`${MONDAY} 18:00`));
+    setClock('2026-12-02 12:00');
+    const client = await loginAs(w.adminWorker.user);
+    const ownEmployee = `/api/v1/employees/${w.adminWorker.employee.id}`;
+    const session = await sessionOf(w.adminWorker.employee.id);
+    const adjustment = {
+      employeeId: w.adminWorker.employee.id,
+      change: { type: 'EDIT_SESSION', workSessionId: session.id, startedAt: iso(`${MONDAY} 09:00`) },
+      reason: 'Fixing my own late arrival',
+    };
 
-      await client.post(ADJUSTMENTS, adjustment).expect(403); // the direct attempt is refused
+    await client.post(ADJUSTMENTS, adjustment).expect(403); // the direct attempt is refused
 
-      // Bypass: employees:manage lets the caller unlink their own login, which makes
-      // `principal.employeeId` null and defeats the "not your own attendance" check.
-      const unlink = await client.patch(ownEmployee, { userId: null });
-      const bypass = await client.post(ADJUSTMENTS, adjustment);
-      await client.patch(ownEmployee, { userId: w.adminWorker.user.id });
+    // The bypass before the fix: employees:manage let the caller unlink their own login, which
+    // made `principal.employeeId` null and defeated the "not your own attendance" check.
+    const unlink = await client.patch(ownEmployee, { userId: null });
+    const bypass = await client.post(ADJUSTMENTS, adjustment);
+    await client.patch(ownEmployee, { userId: w.adminWorker.user.id });
 
-      // Secure behaviour: the self-unlink is refused, or the adjustment still is.
-      expect({ unlink: unlink.status, adjustment: bypass.status }).not.toEqual({
-        unlink: 200,
-        adjustment: 201,
-      });
-      expect((await sessionOf(w.adminWorker.employee.id)).startedAt.toISOString()).toBe(
-        iso(`${MONDAY} 09:40`),
-      );
-    },
-  );
+    // Secure behaviour: the self-unlink is refused, or the adjustment still is.
+    expect({ unlink: unlink.status, adjustment: bypass.status }).not.toEqual({
+      unlink: 200,
+      adjustment: 201,
+    });
+    expect((await sessionOf(w.adminWorker.employee.id)).startedAt.toISOString()).toBe(iso(`${MONDAY} 09:40`));
+  });
 });
 
 describe('realtime hints stay inside the data scope', () => {
@@ -355,10 +348,12 @@ describe('realtime hints stay inside the data scope', () => {
     expect(foreignRooms.some((room) => room.includes(org))).toBe(false);
   });
 
-  finding('B-02 a TEAM-scoped reviewer does not join the organization-wide corrections room', async () => {
+  // Fixed finding B-02 — kept as a regression test.
+  it('B-02 a TEAM-scoped reviewer does not join the organization-wide corrections room', async () => {
     const w = await world();
     // `correction.updated` ({ correctionRequestId, employeeId, status }) is broadcast to this
-    // room for EVERY request of the organization — including employees outside the team.
+    // room for EVERY request of the organization — including employees outside the team — so
+    // only organization-wide reviewers may be in it.
     const joined = roomsForPrincipal(await principalFor(w.manager.user.id));
     expect(joined).not.toContain(rooms.correctionsReview(w.org.organization.id));
   });

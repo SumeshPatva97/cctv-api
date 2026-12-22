@@ -12,7 +12,8 @@ import {
  * Independent security review (docs/ops/SECURITY-REVIEW.md) — SSRF allowlist for camera targets
  * (plan doc 08 §2 "Protect against SSRF in camera connection configuration"). No database.
  *
- * `finding(...)` tests assert the SECURE behaviour and are skipped by default; run them with
+ * Fixed findings (C-03, C-04, C-05) are ordinary regression tests. `finding(...)` tests assert the
+ * SECURE behaviour for a finding that is still OPEN and are skipped by default; run them with
  * SECURITY_FINDINGS=1 to see them fail against the current source.
  */
 const finding = process.env.SECURITY_FINDINGS === '1' ? it : it.skip;
@@ -265,7 +266,8 @@ describe('production configuration of the streaming feature', () => {
     expect(problemsOf(productionEnv({ CAMERA_ALLOWED_CIDRS: '10.0.0.0/33' })).join('\n')).toMatch(/CIDR/);
   });
 
-  finding('C-03 production refuses a catch-all CAMERA_ALLOWED_CIDRS (0.0.0.0/0, ::/0)', () => {
+  // Fixed findings C-03, C-04 and C-05 — kept as regression tests.
+  it('C-03 production refuses a catch-all CAMERA_ALLOWED_CIDRS (0.0.0.0/0, ::/0)', () => {
     // A catch-all entry turns "register a camera" into "make the gateway open an RTSP connection,
     // with credentials, to any routable address": the internet and every internal network.
     expect(problemsOf(productionEnv({ CAMERA_ALLOWED_CIDRS: '0.0.0.0/0' })).join('\n')).toMatch(
@@ -276,19 +278,14 @@ describe('production configuration of the streaming feature', () => {
     );
   });
 
-  finding(
-    'C-04 production refuses a plain-http MEDIAMTX_WEBRTC_PUBLIC_URL while streaming is enabled',
-    () => {
-      // The browser sends the stream token as `Authorization: Bearer …` to this URL.
-      expect(
-        problemsOf(productionEnv({ MEDIAMTX_WEBRTC_PUBLIC_URL: 'http://stream.example.com:8889' })).join(
-          '\n',
-        ),
-      ).toMatch(/MEDIAMTX_WEBRTC_PUBLIC_URL/);
-    },
-  );
+  it('C-04 production refuses a plain-http MEDIAMTX_WEBRTC_PUBLIC_URL while streaming is enabled', () => {
+    // The browser sends the stream token as `Authorization: Bearer …` to this URL.
+    expect(
+      problemsOf(productionEnv({ MEDIAMTX_WEBRTC_PUBLIC_URL: 'http://stream.example.com:8889' })).join('\n'),
+    ).toMatch(/MEDIAMTX_WEBRTC_PUBLIC_URL/);
+  });
 
-  finding('C-05 IPv6 forms that embed an IPv4 address are judged by the embedded address', async () => {
+  it('C-05 IPv6 forms that embed an IPv4 address are judged by the embedded address', async () => {
     // Only reachable with an IPv6 allowlist entry that covers these prefixes (e.g. "::/0"):
     // NAT64 (64:ff9b::/96), 6to4 (2002::/16) and IPv4-compatible (::/96) addresses can be routed
     // to the embedded IPv4 destination by a translator, bypassing the loopback/metadata rules.
@@ -302,5 +299,17 @@ describe('production configuration of the streaming feature', () => {
     ]) {
       expect(await open.check(host), host).toEqual({ allowed: false, reason: 'not_allowed' });
     }
+  });
+
+  finding('D-03 production refuses a catch-all CAMERA_ALLOWED_CIDRS that is written as two halves', () => {
+    // The C-03 guard looks for a prefix length of 0 only. "0.0.0.0/1,128.0.0.0/1" admits exactly
+    // the same addresses as "0.0.0.0/0" (the loopback, link-local and metadata rules of the target
+    // policy still apply), and so does "::/1,8000::/1" for IPv6.
+    expect(problemsOf(productionEnv({ CAMERA_ALLOWED_CIDRS: '0.0.0.0/1,128.0.0.0/1' })).join('\n')).toMatch(
+      /CAMERA_ALLOWED_CIDRS/,
+    );
+    expect(
+      problemsOf(productionEnv({ CAMERA_ALLOWED_CIDRS: '10.0.0.0/8,::/1,8000::/1' })).join('\n'),
+    ).toMatch(/CAMERA_ALLOWED_CIDRS/);
   });
 });
