@@ -59,20 +59,26 @@ describe('streaming settings in production', () => {
   });
 
   it('refuses a plain-http public gateway URL when streaming is enabled', () => {
-    expect(problemsOf(env({ MEDIAMTX_WEBRTC_PUBLIC_URL: 'http://stream.example.com:8889' }))).toEqual([
-      'MEDIAMTX_WEBRTC_PUBLIC_URL: must use https in production',
-    ]);
-    // The default (http://localhost:8889) is not acceptable either.
-    expect(problemsOf(env({ MEDIAMTX_WEBRTC_PUBLIC_URL: undefined })).join('\n')).toMatch(
-      /MEDIAMTX_WEBRTC_PUBLIC_URL/,
-    );
+    for (const url of [
+      'http://stream.example.com:8889',
+      'http://10.20.0.5:8889',
+      'http://localhost.example.com',
+    ]) {
+      expect(problemsOf(env({ MEDIAMTX_WEBRTC_PUBLIC_URL: url })), url).toEqual([
+        'MEDIAMTX_WEBRTC_PUBLIC_URL: must use https in production',
+      ]);
+    }
+    // Loopback is not a network: the default (http://localhost:8889) and its spellings pass.
+    for (const url of [undefined, 'http://localhost:8889', 'http://127.0.0.1:8889', 'http://[::1]:8889']) {
+      expect(problemsOf(env({ MEDIAMTX_WEBRTC_PUBLIC_URL: url })), String(url)).toEqual([]);
+    }
     // With streaming off the URL is never handed to a browser.
     expect(
       problemsOf(
         env({
           STREAMING_ENABLED: 'false',
           MEDIAMTX_AUTH_SHARED_SECRET: undefined,
-          MEDIAMTX_WEBRTC_PUBLIC_URL: undefined,
+          MEDIAMTX_WEBRTC_PUBLIC_URL: 'http://stream.example.com:8889',
         }),
       ),
     ).toEqual([]);

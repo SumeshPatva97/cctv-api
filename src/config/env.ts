@@ -215,6 +215,14 @@ const MIN_DISTINCT_KEY_BYTES = 16;
  * this: 32 random bytes are all printable ASCII with probability 10^-14 and have fewer than 16
  * distinct values with probability below 10^-15.
  */
+function isLoopbackUrl(url: string): boolean {
+  try {
+    return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
 function isWeakKey(key: Buffer): boolean {
   const isText = key.every((byte) => byte >= 0x20 && byte <= 0x7e);
   return isText || new Set(key).size < MIN_DISTINCT_KEY_BYTES;
@@ -311,8 +319,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
         );
       }
     }
-    // The browser sends the stream token as a bearer credential to this URL.
-    if (values.STREAMING_ENABLED && !values.MEDIAMTX_WEBRTC_PUBLIC_URL.startsWith('https://')) {
+    // The browser sends the stream token as a bearer credential to this URL: never in clear
+    // text over a network. (Loopback stays allowed — nothing leaves the machine there.)
+    const streamUrl = values.MEDIAMTX_WEBRTC_PUBLIC_URL;
+    if (values.STREAMING_ENABLED && !streamUrl.startsWith('https://') && !isLoopbackUrl(streamUrl)) {
       problems.push('MEDIAMTX_WEBRTC_PUBLIC_URL: must use https in production');
     }
   }
