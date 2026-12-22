@@ -953,6 +953,31 @@ describe('revocation kicks the live viewer at the gateway', () => {
     viewer.session.closeRealtime();
   }, 120_000);
 
+  it('the viewer signs out: the stream session ends with the login session that asked for it', async () => {
+    const viewer = await createViewer('signs-out', [{ roleId: roleIds.SECURITY_OPERATOR!, siteId: null }]);
+    // The same person on a second device: that login session and its stream must survive.
+    const elsewhere = await loginAs('signs-out-elsewhere', viewer.email, VIEWER_PASSWORD);
+    const kept = await startSession(elsewhere, cam.h264!.id);
+
+    await expectRevocationKicksViewer({
+      name: 'signed out',
+      viewer: viewer.session,
+      cameraId: cam.h264!.id,
+      reason: 'signed_out',
+      trigger: async () => (await viewer.session.post('/api/v1/auth/logout')).status,
+    });
+
+    const other = await prisma.streamSession.findUniqueOrThrow({ where: { id: kept.sessionId } });
+    expect(other.revokedAt).toBeNull();
+    const hook = await callHook({
+      token: kept.token,
+      path: pathOfWhepUrl(kept.whepUrl),
+      sessionId: kept.sessionId,
+    });
+    expect(hook.status).toBe(200);
+    expect((await elsewhere.delete(`/api/v1/stream-sessions/${kept.sessionId}`)).status).toBe(204);
+  }, 90_000);
+
   it("user's role changed (loses cameras:view_live)", async () => {
     const viewer = await createViewer('demoted', [{ roleId: roleIds.SECURITY_OPERATOR!, siteId: null }]);
     await expectRevocationKicksViewer({
