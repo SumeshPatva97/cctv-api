@@ -37,6 +37,16 @@ export default defineConfig({
       MEDIAMTX_AUTH_SHARED_SECRET: 'test-mediamtx-shared-secret-0123456789abcdef',
       RATE_LIMIT_LOGIN_MAX: '12',
       REDIS_URL: '',
+      // Loading @prisma/client reads a developer's .env into process.env (it never overrides a
+      // value that is already set). Pin everything such a file may carry, so a local .env cannot
+      // change what the tests see; CI has no .env and gets the same values.
+      CAMERA_ALLOWED_CIDRS: '',
+      COOKIE_DOMAIN: '',
+      WEBRTC_ICE_SERVERS: '',
+      MEDIAMTX_CONTROL_URL: 'http://127.0.0.1:9997',
+      MEDIAMTX_WEBRTC_PUBLIC_URL: 'http://localhost:8889',
+      STREAM_SESSION_TTL_SECONDS: '300',
+      CAMERA_HEALTH_INTERVAL_SECONDS: '60',
     },
   },
 });
