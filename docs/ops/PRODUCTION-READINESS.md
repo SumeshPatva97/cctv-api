@@ -11,7 +11,8 @@ review has no open Critical or High finding. Production is held back by things t
 done from a development machine without Docker, hosting or a real camera:
 
 1. The deployment stack (`deploy/`) has only ever run inside CI, never on a real host.
-2. CI on GitHub has not yet run on the final code (see section 5).
+2. CI on GitHub is green on the code of this report (see section 5), but it is the only place the
+   deployment stack has ever run.
 3. No hosted staging database, no production hosting, DNS or TLS certificate exists yet.
 4. Live view has been proven with a simulated camera only, never with camera hardware on a real
    network.
@@ -112,12 +113,14 @@ Full detail: [`SECURITY-REVIEW.md`](SECURITY-REVIEW.md).
 - Workflows exist in both repositories: lint, typecheck, tests on real PostgreSQL, build,
   production dependency audit, secret scan, CodeQL, Docker image build with a vulnerability gate,
   least-privilege database role check, deploy-configuration check, and a production stack smoke.
-- The last runs on GitHub were **red** (API at `4b21913`: dependency audit, image scan, one config
-  test, and the stack smoke; web at `0205655`: lint and dependency audit). Every cause has a fix on
-  `develop`: the dependency upgrade, the config fix, a real defect in the proxy path guard (double
-  slashes and backslashes were not refused), and the lint fix.
-- **Those fixes have not run on GitHub yet.** The first CI run after the push is the proof; until
-  it is green, treat CI as unverified.
+- **CI is green on the final code**: all seven jobs of the API workflow passed at `efa7ce3`
+  (lint/typecheck/test/build, dependency audit, secret scan, Docker image build and scan,
+  least-privilege database roles, deploy configuration, production stack smoke), the web workflow
+  passed at `3350583`, and CodeQL passed in both repositories. Seen through the public GitHub API
+  on 2026-12-22; job logs were not read.
+- The runs before that were red. The causes were the dependency advisories, one configuration
+  test, the web lint, and a real defect in the proxy path guard (double slashes and backslashes
+  were not refused) that the stack smoke caught.
 - The release workflows are skeletons: no image has ever been published and the deploy jobs stop
   on purpose. Dependabot version updates are paused.
 
@@ -137,7 +140,8 @@ Full detail: [`SECURITY-REVIEW.md`](SECURITY-REVIEW.md).
 
 Must be done:
 
-1. Push `develop` (API first, then web) and get CI green in both repositories.
+1. Keep CI green: it is the only place the Docker images and the deployment stack are built and
+   booted.
 2. Provide hosting, DNS and TLS; deploy to staging with [`DEPLOYMENT.md`](DEPLOYMENT.md); rehearse
    [`BACKUP-RESTORE.md`](BACKUP-RESTORE.md) and [`ROLLBACK.md`](ROLLBACK.md) there.
 3. Test live view with at least one real camera on the real network (codec H.264 or VP8, audio
