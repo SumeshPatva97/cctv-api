@@ -54,58 +54,64 @@ describe('controls: mass assignment', () => {
   /** Not a request contract: placeholder for endpoints whose body is ignored (refresh, logout). */
   const NOT_STRICT_ON_PURPOSE = new Set(['auth.emptyBodySchema']);
 
+  // Zod 4 internals (`schema._zod.def`). An object is strict when its catchall is `never`;
+  // refinements are checks on the schema itself, transforms and preprocessors are pipes.
   type Def = {
-    typeName?: string;
-    unknownKeys?: string;
-    shape?: () => Record<string, ZodTypeAny>;
-    schema?: ZodTypeAny;
+    type: string;
+    shape?: Record<string, ZodTypeAny>;
+    catchall?: ZodTypeAny;
     innerType?: ZodTypeAny;
-    type?: ZodTypeAny;
+    element?: ZodTypeAny;
     valueType?: ZodTypeAny;
-    options?: ZodTypeAny[] | Map<unknown, ZodTypeAny>;
+    options?: ZodTypeAny[];
+    left?: ZodTypeAny;
+    right?: ZodTypeAny;
     in?: ZodTypeAny;
     out?: ZodTypeAny;
   };
+  const defOf = (schema: ZodTypeAny): Def => schema._zod.def as unknown as Def;
 
   /** Paths of every object (at any depth) inside `schema` that would silently accept unknown keys. */
   function lenientObjects(schema: ZodTypeAny, path: string, found: string[] = []): string[] {
-    const def = (schema as unknown as { _def: Def })._def;
-    switch (def.typeName) {
-      case 'ZodObject': {
-        if (def.unknownKeys !== 'strict') found.push(path);
-        for (const [field, child] of Object.entries(def.shape?.() ?? {})) {
+    const def = defOf(schema);
+    switch (def.type) {
+      case 'object': {
+        if (!def.catchall || defOf(def.catchall).type !== 'never') found.push(path);
+        for (const [field, child] of Object.entries(def.shape ?? {})) {
           lenientObjects(child, `${path}.${field}`, found);
         }
         break;
       }
-      case 'ZodEffects':
-        if (def.schema) lenientObjects(def.schema, path, found);
-        break;
-      case 'ZodOptional':
-      case 'ZodNullable':
-      case 'ZodDefault':
-      case 'ZodCatch':
-      case 'ZodReadonly':
+      case 'optional':
+      case 'nullable':
+      case 'default':
+      case 'prefault':
+      case 'nonoptional':
+      case 'catch':
+      case 'readonly':
         if (def.innerType) lenientObjects(def.innerType, path, found);
         break;
-      case 'ZodArray':
-      case 'ZodBranded':
-        if (def.type) lenientObjects(def.type, `${path}[]`, found);
+      case 'array':
+        if (def.element) lenientObjects(def.element, `${path}[]`, found);
         break;
-      case 'ZodRecord':
+      case 'record':
         if (def.valueType) lenientObjects(def.valueType, `${path}{}`, found);
         break;
-      case 'ZodUnion':
-      case 'ZodDiscriminatedUnion': {
-        const options = def.options instanceof Map ? [...def.options.values()] : (def.options ?? []);
-        options.forEach((option, index) => lenientObjects(option, `${path}|${index}`, found));
+      case 'union':
+        // includes discriminated unions
+        (def.options ?? []).forEach((option, index) => lenientObjects(option, `${path}|${index}`, found));
         break;
-      }
-      case 'ZodPipeline':
+      case 'intersection':
+        if (def.left) lenientObjects(def.left, path, found);
+        if (def.right) lenientObjects(def.right, path, found);
+        break;
+      case 'pipe':
+        // `.transform()`: in = the schema · `z.preprocess()`: out = the schema
         if (def.in) lenientObjects(def.in, path, found);
+        if (def.out) lenientObjects(def.out, path, found);
         break;
       default:
-        break; // scalars
+        break; // scalars, transform functions
     }
     return found;
   }
