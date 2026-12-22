@@ -35,8 +35,8 @@ import type { CameraForGateway } from './cameras.repository';
 export const HEALTH_EVENT_HEARTBEAT_MS = 60 * 60 * 1000;
 export const HEALTH_EVENT_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 export const HEALTH_CHECK_CONCURRENCY = 4;
-/** How often a health result is re-applied when the camera status moved under it. */
-const RECORD_ATTEMPTS = 1;
+/** How many times a health result is applied before giving up when the camera status keeps moving under it. */
+const RECORD_ATTEMPTS = 3;
 
 /** Fixed, non-sensitive texts. Never built from gateway output. */
 export const CONNECTION_MESSAGES: Record<ConnectionCode, string> = {

@@ -149,7 +149,12 @@ type ProbeOptions = {
   holdMs?: number;
   teardown?: boolean;
 };
-type ProbeHooks<T> = { onLive?: (context: { snapshot: unknown }) => Promise<T> };
+type ProbeSnapshot = { stats: { video: { framesDecoded: number | null } | null } | null };
+type ProbeHooks<T> = {
+  onLive?: (context: { snapshot: unknown; snap: () => Promise<ProbeSnapshot> }) => Promise<T>;
+};
+/** What `onLive` gets: a way to read the browser's decoded-frame counter while it runs. */
+export type LiveContext = { framesDecoded: () => Promise<number | null> };
 type ProbeModule = { runProbe: <T>(options: ProbeOptions, hooks?: ProbeHooks<T>) => Promise<ProbeResult<T>> };
 
 let probeModule: Promise<ProbeModule> | null = null;
@@ -162,7 +167,12 @@ let probeModule: Promise<ProbeModule> | null = null;
  */
 export function watch<T = undefined>(
   session: { whepUrl: string; token: string | null; iceServers?: unknown[] },
-  options: { holdMs?: number; teardown?: boolean; onLive?: () => Promise<T>; withAudio?: boolean } = {},
+  options: {
+    holdMs?: number;
+    teardown?: boolean;
+    onLive?: (context: LiveContext) => Promise<T>;
+    withAudio?: boolean;
+  } = {},
 ): Promise<ProbeResult<T>> {
   probeModule ??= import(
     /* @vite-ignore */ pathToFileURL(
@@ -182,7 +192,14 @@ export function watch<T = undefined>(
         holdMs: options.holdMs ?? 2_000,
         teardown: options.teardown ?? true,
       },
-      options.onLive ? { onLive: () => options.onLive!() } : {},
+      options.onLive
+        ? {
+            onLive: ({ snap }) =>
+              options.onLive!({
+                framesDecoded: async () => (await snap()).stats?.video?.framesDecoded ?? null,
+              }),
+          }
+        : {},
     ),
   );
 }

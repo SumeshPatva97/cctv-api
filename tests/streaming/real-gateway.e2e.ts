@@ -267,7 +267,14 @@ async function createViewer(label: string, grants: Array<{ roleId: string; siteI
   return { id, email, session };
 }
 
-type KickObservation = { viewersBefore: number; triggerStatus: number; gone: boolean; goneAfterMs: number };
+type KickObservation = {
+  viewersBefore: number;
+  /** The browser's decoded-frame counter, read every 500 ms BEFORE the trigger. */
+  framesBefore: number[];
+  triggerStatus: number;
+  gone: boolean;
+  goneAfterMs: number;
+};
 
 /**
  * A viewer is watching in a real browser; `trigger` revokes. Proves: the gateway session is gone
@@ -289,8 +296,14 @@ async function expectRevocationKicksViewer(input: {
   const result = await watch<KickObservation>(session, {
     holdMs: 9_000,
     teardown: false,
-    onLive: async () => {
+    onLive: async ({ framesDecoded }) => {
       const before = await viewersOf(session.sessionId);
+      // Watch for a moment first: the kick must be seen to stop a stream that was running.
+      const framesBefore: number[] = [];
+      for (let reading = 0; reading < 4; reading += 1) {
+        framesBefore.push((await framesDecoded()) ?? -1);
+        if (reading < 3) await sleep(500);
+      }
       const triggeredAt = Date.now();
       const triggerStatus = await input.trigger();
       const gone = await waitFor(
@@ -303,6 +316,7 @@ async function expectRevocationKicksViewer(input: {
       );
       return {
         viewersBefore: before.length,
+        framesBefore,
         triggerStatus,
         gone: gone.ok,
         goneAfterMs: Date.now() - triggeredAt,
@@ -314,12 +328,22 @@ async function expectRevocationKicksViewer(input: {
   expect(result.onLive?.viewersBefore).toBe(1);
   expect(result.onLive?.triggerStatus).toBeLessThan(300);
   expect(result.onLive?.gone, 'gateway session removed after the trigger').toBe(true);
+  // Before the trigger the browser was decoding (the counter rose over 1.5 s)…
+  const framesBefore = result.onLive?.framesBefore ?? [];
+  const framesAtKick = framesBefore[framesBefore.length - 1] ?? 0;
+  expect(framesBefore[0], `frames before the kick: ${framesBefore.join(',')}`).toBeGreaterThan(0);
+  expect(framesAtKick, `frames before the kick: ${framesBefore.join(',')}`).toBeGreaterThan(
+    framesBefore[0]! + 5,
+  );
+  // …and afterwards it stands still: nothing but the frames already in flight (well under 2 s
+  // of the 15 fps test stream), then no change at all, and the connection is not `connected`.
   const samples = result.holdSamples ?? [];
   expect(
     framesStalled(result.holdSamples, 4),
     `frames after the kick: ${samples.map((s) => s.framesDecoded).join(',')}`,
   ).toBe(true);
   const last = samples[samples.length - 1];
+  expect(last?.framesDecoded ?? Infinity).toBeLessThan(framesAtKick + 30);
   expect(last?.connectionState).not.toBe('connected');
 
   const row = await prisma.streamSession.findUniqueOrThrow({ where: { id: session.sessionId } });
@@ -354,7 +378,8 @@ async function expectRevocationKicksViewer(input: {
 
   evidence[`revocation: ${input.name}`] = {
     gatewaySessionGoneAfterMs: result.onLive?.goneAfterMs,
-    framesDecodedSamples: samples.map((sample) => sample.framesDecoded),
+    framesDecodedBeforeTrigger: framesBefore,
+    framesDecodedAfterTrigger: samples.map((sample) => sample.framesDecoded),
     browserConnectionStateAtEnd: last?.connectionState,
     revokedReason: row.revokedReason,
     oldTokenNewWhep: `${again.status} ${again.error}`,
