@@ -1,16 +1,27 @@
 name: CI
 
+# Every job is independent (no `needs:`): a red test run must not hide the result of the
+# dependency audit, the image build or the deployment-configuration checks.
+#
+# Actions are pinned to full commit SHAs (the tag is in the trailing comment). Dependabot
+# (.github/dependabot.yml) proposes the bumps; never replace a SHA with a tag.
+
 on:
   push:
     branches: [main, develop]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Least privilege: read-only token for every job; nothing here needs more.
 permissions:
   contents: read
+
+env:
+  NODE_VERSION: 24
 
 jobs:
   verify:
@@ -19,7 +30,8 @@ jobs:
     timeout-minutes: 25
     services:
       postgres:
-        image: postgres:18.1
+        # Same PostgreSQL release as deploy/docker-compose.db.yml.
+        image: postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
         env:
           POSTGRES_USER: app
           POSTGRES_PASSWORD: app
@@ -36,12 +48,15 @@ jobs:
       DATABASE_URL: postgresql://app:app@localhost:5433/cctv_crm_test
       TEST_DATABASE_URL: postgresql://app:app@localhost:5433/cctv_crm_test
       PGPASSWORD: app
+      TZ: UTC
     steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 24
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
           cache: npm
 
       - name: Install (lockfile)
@@ -80,43 +95,150 @@ jobs:
       - name: Build
         run: npm run build
 
-  security:
-    name: Dependency and secret scan
+  # Least-privilege database roles: the migrator owns the schema, the runtime role gets DML
+  # only, and the append-only tables cannot be modified by it (deploy/sql/).
+  db-roles:
+    name: Least-privilege database roles
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+        env:
+          POSTGRES_USER: cctv_admin
+          POSTGRES_PASSWORD: ci-admin-password
+          POSTGRES_DB: cctv_crm
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U cctv_admin -d cctv_crm"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      # Throwaway values for the job's own database container.
+      CCTV_MIGRATOR_DB_PASSWORD: ci-migrator-password
+      CCTV_APP_DB_PASSWORD: ci-app-password
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install (lockfile)
+        run: npm ci
+
+      - name: Create the two roles (cluster admin)
+        run: >-
+          bash deploy/scripts/ci-run.sh "roles.sql failed"
+          psql "postgresql://cctv_admin@localhost:5433/cctv_crm" -v ON_ERROR_STOP=1 -f deploy/sql/roles.sql
+        env:
+          PGPASSWORD: ci-admin-password
+
+      - name: Migrate and grant as the migrator role (the release step)
+        run: |
+          bash deploy/scripts/ci-run.sh "prisma migrate deploy as cctv_migrator failed" npx prisma migrate deploy
+          bash deploy/scripts/ci-run.sh "grants.sql failed" npx prisma db execute --file deploy/sql/grants.sql --schema prisma/schema.prisma
+          bash deploy/scripts/ci-run.sh "prisma migrate status is not clean" npx prisma migrate status
+        env:
+          DATABASE_URL: postgresql://cctv_migrator:ci-migrator-password@localhost:5433/cctv_crm
+
+      - name: Runtime role cannot touch the append-only tables
+        run: >-
+          bash deploy/scripts/ci-run.sh "verify-least-privilege.sql failed"
+          psql "postgresql://cctv_app@localhost:5433/cctv_crm" -v ON_ERROR_STOP=1 -f deploy/sql/verify-least-privilege.sql
+        env:
+          PGPASSWORD: ci-app-password
+
+  audit:
+    name: Audit production dependencies
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      # Fails closed on any high/critical advisory in the production tree. Known open
+      # advisories and why they are not upgraded yet: docs/ops/SECURITY-REVIEW.md → "Dependencies".
+      - name: Audit production dependencies
+        run: |
+          set +e
+          npm audit --omit=dev --audit-level=high --json > audit.json
+          status=$?
+          node -e '
+            const report = require("./audit.json");
+            for (const [name, v] of Object.entries(report.vulnerabilities ?? {})) {
+              const advisories = v.via.filter((x) => typeof x === "object").map((x) => `${x.url} (${x.range})`);
+              const via = v.via.filter((x) => typeof x === "string");
+              const text = advisories.length ? advisories.join("; ") : `via ${via.join(", ")}`;
+              console.log(`::error title=npm audit: ${name} (${v.severity})::${text}`);
+            }
+            console.log(JSON.stringify(report.metadata?.vulnerabilities ?? {}));
+          '
+          exit $status
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
-      - uses: actions/setup-node@v5
-        with:
-          node-version: 24
-          cache: npm
-
-      - name: Install (lockfile, no scripts)
-        run: npm ci --ignore-scripts
-
-      - name: Audit production dependencies
-        run: npm audit --omit=dev --audit-level=high
-
-      - name: Secret scan
-        uses: gitleaks/gitleaks-action@v2
+      - name: Secret scan (full history)
+        uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: 'false'
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: 'false'
+
+  # The production compose files and the reverse-proxy configuration, checked with the real
+  # tools in the exact images the stack uses. Docker is not available on the authoring
+  # machine: THIS job (and "Production stack smoke") is where the deploy files are executed.
+  deploy-config:
+    name: Deploy configuration (compose config, nginx -t)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: docker compose config (prod, prod + db overlay, dev), ports, hardening, pinned images
+        run: bash deploy/scripts/config-check.sh
+
+      - name: nginx -t — reverse proxy configuration in the pinned proxy image
+        if: ${{ !cancelled() }}
+        run: bash deploy/scripts/nginx-test.sh
+
+      - name: mediamtx.yml is accepted by the pinned gateway image
+        if: ${{ !cancelled() }}
+        run: bash deploy/scripts/mediamtx-validate.sh
 
   docker:
     name: Docker image builds
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    needs: verify
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Build production image
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           push: false
@@ -125,17 +247,109 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Image refuses to boot with missing production secrets
+      - name: Image runs as non-root and carries no package manager or secrets
         run: |
-          if docker run --rm -e NODE_ENV=production cctv-api:ci; then
-            echo "Image started without production configuration" >&2
+          user=$(docker run --rm --entrypoint id cctv-api:ci -u)
+          [ "$user" != "0" ] || { echo "::error title=Image runs as root::uid=$user"; exit 1; }
+          if docker run --rm --entrypoint sh cctv-api:ci -c 'command -v npm || command -v npx || command -v yarn'; then
+            echo "::error title=Package manager present in the runtime image::npm/npx/yarn found"
+            exit 1
+          fi
+          if docker run --rm --entrypoint sh cctv-api:ci -c 'ls -A /app | grep -E "^\.env|^tests$|^src$|^\.git$"'; then
+            echo "::error title=Unexpected files in the runtime image::see job log"
+            exit 1
+          fi
+          if docker run --rm --entrypoint sh cctv-api:ci -c 'test -d /app/node_modules/typescript || test -d /app/node_modules/vitest || test -d /app/node_modules/eslint'; then
+            echo "::error title=Development dependencies in the runtime image::typescript/vitest/eslint found"
+            exit 1
+          fi
+          docker history --no-trunc --format '{{.CreatedBy}}' cctv-api:ci > /tmp/history.txt
+          if grep -Eiq '(secret|password|token)=[^ $]' /tmp/history.txt; then
+            echo "::error title=Possible secret in an image layer command::see docker history"
             exit 1
           fi
 
-      - name: Scan image for critical and high vulnerabilities
-        uses: aquasecurity/trivy-action@0.28.0
+      - name: Image refuses to boot with missing production secrets
+        run: |
+          if docker run --rm --read-only -e NODE_ENV=production cctv-api:ci; then
+            echo "::error title=Image started without production configuration::exit code 0"
+            exit 1
+          fi
+
+      - name: Scan image (trivy, CRITICAL and HIGH with a fix available)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: cctv-api:ci
           severity: CRITICAL,HIGH
           ignore-unfixed: true
-          exit-code: '1'
+          format: json
+          output: trivy.json
+          exit-code: '0'
+
+      # Two gates so that the step conclusions tell the findings apart: the base image / OS
+      # layer, and the npm tree (the latter repeats what "Audit production dependencies" gates).
+      - name: 'Gate: OS packages of the image'
+        run: |
+          jq -r '.Results[]? | select(.Class == "os-pkgs") | .Vulnerabilities[]? | "\(.VulnerabilityID) \(.PkgName) \(.InstalledVersion) -> \(.FixedVersion) [\(.Severity)]"' trivy.json | sort -u > os.txt
+          cat os.txt
+          if [ -s os.txt ]; then
+            echo "::error title=Image scan: OS packages::$(head -n 20 os.txt | awk 'BEGIN{ORS="%0A"} {print}')"
+            exit 1
+          fi
+
+      - name: 'Gate: application dependencies in the image'
+        if: ${{ !cancelled() }}
+        run: |
+          test -s trivy.json
+          jq -r '.Results[]? | select(.Class != "os-pkgs") | .Vulnerabilities[]? | "\(.VulnerabilityID) \(.PkgName) \(.InstalledVersion) -> \(.FixedVersion) [\(.Severity)]"' trivy.json | sort -u > lib.txt
+          cat lib.txt
+          if [ -s lib.txt ]; then
+            echo "::error title=Image scan: application dependencies::$(head -n 20 lib.txt | awk 'BEGIN{ORS="%0A"} {print}')"
+            exit 1
+          fi
+
+  # Boots the whole production stack (deploy/docker-compose.prod.yml + the database overlay)
+  # from freshly built images, runs the release step and probes it through the reverse proxy.
+  stack-smoke:
+    name: Production stack smoke
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check out the web application (public repository)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ github.repository_owner }}/cctv-admin-panel
+          ref: develop
+          path: .web
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build API image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: false
+          load: true
+          tags: cctv-api:ci
+          cache-from: type=gha
+
+      - name: Build web image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .web
+          push: false
+          load: true
+          tags: cctv-admin-panel:ci
+          build-args: |
+            VITE_API_BASE_URL=https://api.cctv.test/api/v1
+
+      - name: Release step, boot and probe the stack
+        run: bash deploy/scripts/stack-smoke.sh
+        env:
+          API_IMAGE: cctv-api:ci
+          WEB_IMAGE: cctv-admin-panel:ci

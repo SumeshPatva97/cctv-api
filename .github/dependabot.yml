@@ -1,0 +1,86 @@
+# Dependabot: weekly update pull requests for npm, GitHub Actions (SHA pins + version comment)
+# and Docker base images (Dockerfile and the compose files, pinned by digest).
+# Security updates for npm are raised immediately, independent of this schedule.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Etc/UTC
+    open-pull-requests-limit: 8
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      # Patch and minor updates of development tooling arrive as one pull request.
+      dev-tooling:
+        dependency-type: development
+        update-types: [minor, patch]
+      prisma:
+        patterns: ['prisma', '@prisma/*']
+    ignore:
+      # Major upgrades that touch every schema file / the data layer are planned work, not
+      # drive-by pull requests (docs/ops/SECURITY-REVIEW.md → "Dependencies").
+      - dependency-name: zod
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@asteasolutions/zod-to-openapi'
+        update-types: ['version-update:semver-major']
+      - dependency-name: prisma
+        update-types: ['version-update:semver-major']
+      - dependency-name: '@prisma/client'
+        update-types: ['version-update:semver-major']
+      # The runtime is pinned to Node 24 (engines, Dockerfile, CI).
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Etc/UTC
+    commit-message:
+      prefix: ci
+    groups:
+      actions:
+        patterns: ['*']
+
+  - package-ecosystem: docker
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Etc/UTC
+    commit-message:
+      prefix: build
+    ignore:
+      # Stay on the Node 24 line; patch/minor releases and digest refreshes are welcome.
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
+
+  # Images of the production and development stacks. MediaMTX is ignored on purpose: its
+  # version is validated by hand (docs/STREAMING.md §1, §13) before every bump.
+  - package-ecosystem: docker-compose
+    directories: ['/', '/deploy']
+    target-branch: develop
+    schedule:
+      interval: weekly
+      day: monday
+      time: '06:00'
+      timezone: Etc/UTC
+    commit-message:
+      prefix: build
+    ignore:
+      - dependency-name: bluenviron/mediamtx
+      - dependency-name: postgres
+        update-types: ['version-update:semver-major']
+      - dependency-name: redis
+        update-types: ['version-update:semver-major']
