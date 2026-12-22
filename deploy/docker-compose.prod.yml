@@ -200,7 +200,11 @@ services:
   # ── Reverse proxy: TLS, host routing, rate limits ──────────────────────────
   proxy:
     <<: *hardening
-    image: nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+    # Official image run as its unprivileged "nginx" user (uid 101): nginx.conf below has no
+    # `user` directive, listens on 8080/8443 and writes only to /tmp. (The former
+    # nginxinc/nginx-unprivileged image is archived upstream and no longer patched.)
+    image: nginx:1.30.9-alpine3.24-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682
+    user: '101:101'
     tmpfs:
       - /tmp
       - /etc/nginx/conf.d:uid=101,gid=101,mode=0755

@@ -15,14 +15,16 @@
 #
 # The base image is pinned by version AND digest (verified against the registry). Bump both
 # together — Dependabot proposes the update — and let CI rebuild and rescan.
-ARG NODE_IMAGE=node:24.22.3-alpine3.24@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5
+ARG NODE_IMAGE=node:24.24.0-alpine3.24@sha256:0a86784c21bbebb1d901d01fcfb06659da580c0d7e81a712d93e4fa2fb3a89f0
 
 # ── base: OS packages shared by every stage ──────────────────────────────────
 FROM ${NODE_IMAGE} AS base
 WORKDIR /app
-# openssl: required by the Prisma engines. tini: PID 1 that reaps zombies and forwards
-# SIGTERM/SIGINT to node, which then shuts down gracefully (src/server.ts).
-RUN apk add --no-cache openssl tini
+# `apk upgrade`: security fixes of OS packages published after the base image was built (the
+# image scan in CI gates on them). openssl: required by the Prisma engines. tini: PID 1 that
+# reaps zombies and forwards SIGTERM/SIGINT to node, which then shuts down gracefully
+# (src/server.ts).
+RUN apk upgrade --no-cache && apk add --no-cache openssl tini
 
 # ── deps: full dependency tree for compiling ─────────────────────────────────
 FROM base AS deps

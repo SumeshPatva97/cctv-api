@@ -44,7 +44,7 @@ if [ -n "$bad" ]; then
 fi
 
 # 3. Explicit non-root user wherever the image does not already default to one.
-for service in api migrate redis mediamtx postgres; do
+for service in api migrate redis mediamtx proxy postgres; do
   user=$(jq -r --arg s "$service" '.services[$s].user // ""' "$WORK/stack.json")
   case "$user" in '' | 0 | root | 0:*) annotate "Service runs as root" "$service (user='$user')"; status=1 ;; esac
 done

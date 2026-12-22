@@ -6,7 +6,7 @@ set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 . scripts/lib.sh
 
-IMAGE=$(pinned_image nginx-unprivileged)
+IMAGE=$(pinned_image '^nginx:')
 [ -n "$IMAGE" ] || { annotate "nginx -t" "proxy image not found in docker-compose.prod.yml"; exit 1; }
 
 WORK=$(mktemp -d)
@@ -21,7 +21,7 @@ chmod 755 "$WORK" && chmod 644 "$WORK"/*.pem
 # /etc/nginx/conf.d only then. `-T` tests the configuration AND dumps it, so an unrendered
 # template (which would make a plain `nginx -t` pass vacuously) is detected below.
 dump() {
-  docker run --rm --read-only \
+  docker run --rm --read-only --user 101:101 \
     --tmpfs /tmp --tmpfs /etc/nginx/conf.d:uid=101,gid=101,mode=0755 \
     --cap-drop ALL --security-opt no-new-privileges:true \
     -e APP_HOST=app.cctv.test -e API_HOST=api.cctv.test -e STREAM_HOST=stream.cctv.test \
