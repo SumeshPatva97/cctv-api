@@ -231,7 +231,12 @@ describe('workforce seed — Tuesday 2026-12-22 10:30 IST', () => {
       ).toBe(0);
       const marker = await prisma.auditLog.findMany({ where: { action: SEED_MARKER_ACTION } });
       expect(marker).toHaveLength(1);
-      expect(marker[0]?.metadata).toMatchObject({ from: '2026-12-01', to: '2026-12-21' });
+      expect(marker[0]?.metadata).toEqual({
+        from: '2026-12-01',
+        to: '2026-12-21',
+        employees: 14,
+        attendanceDays: await prisma.attendanceDay.count(),
+      });
 
       // ── stored totals are exactly what the rules derive from the sessions ──
       const days = await prisma.attendanceDay.findMany({

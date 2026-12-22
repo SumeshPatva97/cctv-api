@@ -931,7 +931,9 @@ export async function seedWorkforce(
   const context: GenerationContext = { organization, now, from, to: yesterday, initial: marker === null };
   let attendanceDays = 0;
   await inParallel(employees, CONCURRENCY, async (employee) => {
-    attendanceDays += await generateForEmployee(employee, context);
+    // (not `+=` across the await: the workers run concurrently)
+    const recorded = await generateForEmployee(employee, context);
+    attendanceDays += recorded;
   });
 
   await audit.record(
