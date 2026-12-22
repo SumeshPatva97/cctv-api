@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
+import type supertest from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app';
 import { requireAuth } from '../../src/common/auth/middleware';
@@ -18,6 +19,8 @@ import { createOrganization, createUserWithRole } from '../helpers/factories';
 let executions = 0;
 let failNext: 'none' | 'server-error' | 'conflict' = 'none';
 let handlerDelayMs = 0;
+/** When set, the handler does not answer before the test opens the gate (no timing assumptions). */
+let handlerGate: Promise<void> | null = null;
 
 const testRouter = Router();
 testRouter.post(
@@ -29,6 +32,7 @@ testRouter.post(
     executions += 1;
     const execution = executions;
     if (handlerDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, handlerDelayMs));
+    if (handlerGate) await handlerGate;
     if (failNext === 'server-error') {
       failNext = 'none';
       throw new Error('database exploded');
@@ -65,9 +69,36 @@ async function client(): Promise<{ client: ApiClient; userId: string; organizati
   return { client: await loginAs(user, testApp), userId: user.id, organizationId: org.organization.id };
 }
 
+/**
+ * Sends the requests at once and keeps the handler of the winner from answering until every
+ * other request has been answered — however slow the machine is, the losers always meet a
+ * claim that is still in flight.
+ */
+async function raceWhileHandlerIsHeld(requests: supertest.Test[]): Promise<supertest.Response[]> {
+  let open: () => void = () => undefined;
+  handlerGate = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  let answered = 0;
+  const pending = requests.map((request) =>
+    request.then((response) => {
+      answered += 1;
+      if (answered === requests.length - 1) open();
+      return response;
+    }),
+  );
+  try {
+    return await Promise.all(pending);
+  } finally {
+    open();
+    handlerGate = null;
+  }
+}
+
 beforeEach(() => {
   executions = 0;
   failNext = 'none';
+  handlerGate = null;
   handlerDelayMs = 0;
 });
 
@@ -141,23 +172,20 @@ describe('idempotent() middleware', () => {
   it('two simultaneous requests with the same key run the handler exactly once', async () => {
     const { client: api } = await client();
     const idempotencyKey = key();
-    handlerDelayMs = 300;
 
-    const [a, b] = await Promise.all([
-      api.post(ORDERS, { item: 'tea' }).set('Idempotency-Key', idempotencyKey),
-      api.post(ORDERS, { item: 'tea' }).set('Idempotency-Key', idempotencyKey),
-    ]);
+    const [a, b] = await raceWhileHandlerIsHeld(
+      [0, 1].map(() => api.post(ORDERS, { item: 'tea' }).set('Idempotency-Key', idempotencyKey)),
+    );
 
-    const statuses = [a.status, b.status].sort();
+    const statuses = [a!.status, b!.status].sort();
     expect(statuses).toEqual([201, 409]);
-    const loser = a.status === 409 ? a : b;
-    const winner = a.status === 201 ? a : b;
+    const loser = a!.status === 409 ? a! : b!;
+    const winner = a!.status === 201 ? a! : b!;
     expect(errorCode(loser)).toBe('IDEMPOTENCY_IN_PROGRESS');
     expect(executions).toBe(1);
     expect(await prisma.idempotencyKey.count()).toBe(1);
 
     // Once the first request has finished, a retry gets the original answer.
-    handlerDelayMs = 0;
     const retry = await api.post(ORDERS, { item: 'tea' }).set('Idempotency-Key', idempotencyKey).expect(201);
     expect(retry.headers['idempotency-replayed']).toBe('true');
     expect(retry.body).toEqual(winner.body);
@@ -167,8 +195,7 @@ describe('idempotent() middleware', () => {
   it('five simultaneous requests still execute once', async () => {
     const { client: api } = await client();
     const idempotencyKey = key();
-    handlerDelayMs = 200;
-    const responses = await Promise.all(
+    const responses = await raceWhileHandlerIsHeld(
       Array.from({ length: 5 }, () =>
         api.post(ORDERS, { item: 'tea' }).set('Idempotency-Key', idempotencyKey),
       ),
