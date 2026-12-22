@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { Session } from '@prisma/client';
 import type { DbClient } from '../db/prisma';
 import {
@@ -29,10 +30,12 @@ export async function createSession(
   db: DbClient,
   input: { userId: string; organizationId: string } & SessionMeta,
 ): Promise<{ session: Session; refreshToken: string }> {
-  const refreshToken = generateRefreshToken();
+  const id = randomUUID();
+  const refreshToken = generateRefreshToken(id);
   const now = new Date();
   const session = await db.session.create({
     data: {
+      id,
       userId: input.userId,
       organizationId: input.organizationId,
       refreshTokenHash: hashRefreshToken(refreshToken),

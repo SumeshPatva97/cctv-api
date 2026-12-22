@@ -1,6 +1,7 @@
 import { authenticator } from 'otplib';
 import { audit } from '../../common/audit/audit';
 import { authenticateSession, type AuthContext } from '../../common/auth/authenticate';
+import * as ephemeral from '../../common/auth/ephemeral';
 import { hashPassword, verifyDummyPassword, verifyPassword } from '../../common/auth/password';
 import {
   createSession,
@@ -10,12 +11,15 @@ import {
   type SessionMeta,
 } from '../../common/auth/sessions';
 import {
+  MFA_TOKEN_TTL_SECONDS,
   generateRefreshToken,
   hashRefreshToken,
+  refreshTokenSession,
   signAccessToken,
   signMfaToken,
   verifyMfaToken,
 } from '../../common/auth/tokens';
+import { sha256Hex } from '../../common/crypto/hash';
 import { secretBox } from '../../common/crypto/secret-box';
 import { prisma } from '../../common/db/prisma';
 import {
@@ -47,6 +51,53 @@ const MFA_ISSUER = 'CCTV CRM';
 const totp = authenticator.clone({ window: 1 });
 
 const mfaAad = (userId: string) => `user-mfa:${userId}`;
+
+const TOTP_STEP_SECONDS = 30;
+/** A code stays valid for the previous, the current and the next step (`window: 1`). */
+const TOTP_REPLAY_TTL_SECONDS = 4 * TOTP_STEP_SECONDS;
+
+/**
+ * Checks a sign-in TOTP code and burns it: the time step a code belongs to is accepted once per
+ * user, so a code that was observed (shoulder surfing, a phishing proxy) cannot be replayed
+ * while it is still inside its validity window.
+ */
+async function consumeLoginCode(userId: string, secret: string, code: string): Promise<boolean> {
+  const delta = totp.checkDelta(code, secret);
+  if (delta === null) return false;
+  const step = Math.floor(Date.now() / 1000 / TOTP_STEP_SECONDS) + delta;
+  return ephemeral.consumeOnce(`totp:${userId}:${step}`, TOTP_REPLAY_TTL_SECONDS);
+}
+
+/**
+ * Sign-in attempts on one account are evaluated one at a time (per process): each attempt sees
+ * the failure count and the lock left by the one before it, so a burst of parallel guesses
+ * cannot all be checked before the fifth failure locks the account. With several API instances
+ * the overshoot is bounded by the number of instances.
+ */
+const oneAttemptAtATime = <T>(userId: string, attempt: () => Promise<T>): Promise<T> =>
+  ephemeral.serialized(`login:${userId}`, attempt);
+
+/**
+ * An address without an account answers exactly like one with an account: 401 for the first
+ * failures, then 423 for the lockout period. Otherwise the 423 would tell an attacker which
+ * addresses are registered.
+ */
+async function failUnknownAddress(email: string, password: string): Promise<never> {
+  const key = `login-unknown:${sha256Hex(email.toLowerCase())}`;
+  const locked = await ephemeral.secondsLeft(`${key}:locked`);
+  if (locked > 0) throw new AccountLockedError(locked);
+
+  // Spend the same time as a real check.
+  await verifyDummyPassword(password);
+  logger.info({ reason: 'unknown_email' }, 'login failed');
+  const failures = await ephemeral.increment(key, LOCKOUT_SECONDS);
+  if (failures >= MAX_FAILED_LOGINS) {
+    await ephemeral.mark(`${key}:locked`, LOCKOUT_SECONDS);
+    await ephemeral.forget(key);
+    throw new AccountLockedError(LOCKOUT_SECONDS);
+  }
+  throw new InvalidCredentialsError();
+}
 
 export function toMe(auth: AuthContext): Me {
   return {
@@ -175,68 +226,72 @@ async function issueSession(user: AccountRow, meta: SessionMeta, viaMfa: boolean
 }
 
 export async function login(body: LoginBody, meta: SessionMeta): Promise<LoginResult> {
-  const user = await repository.findUserByEmail(body.email);
-  if (!user) {
-    // Unknown address: spend the same time as a real check and answer identically.
-    await verifyDummyPassword(body.password);
-    logger.info({ reason: 'unknown_email' }, 'login failed');
-    throw new InvalidCredentialsError();
-  }
+  const account = await repository.findUserByEmail(body.email);
+  if (!account) return failUnknownAddress(body.email, body.password);
 
-  await assertNotLocked(user);
+  return oneAttemptAtATime(account.id, async () => {
+    // Re-read: an attempt that was queued behind others must see what they left behind.
+    const user = await repository.findUserById(account.id);
+    if (!user) return failUnknownAddress(body.email, body.password);
 
-  const passwordOk = await verifyPassword(user.passwordHash, body.password);
-  if (!passwordOk) return registerFailure(user, 'invalid_password');
+    await assertNotLocked(user);
 
-  if (user.status !== 'ACTIVE') {
-    // Same answer as a wrong password: the status of an account is not disclosed.
-    await audit.record(
-      { organizationId: user.organizationId, actorUserId: user.id },
-      {
-        action: 'auth.login_failed',
-        entityType: 'user',
-        entityId: user.id,
-        metadata: { reason: 'user_disabled' },
-      },
-    );
-    throw new InvalidCredentialsError();
-  }
-  if (user.organization.status !== 'ACTIVE') {
-    await audit.record(
-      { organizationId: user.organizationId, actorUserId: user.id },
-      {
-        action: 'auth.login_failed',
-        entityType: 'user',
-        entityId: user.id,
-        metadata: { reason: 'organization_suspended' },
-      },
-    );
-    throw new ForbiddenError('This organization is suspended');
-  }
+    const passwordOk = await verifyPassword(user.passwordHash, body.password);
+    if (!passwordOk) return registerFailure(user, 'invalid_password');
 
-  if (user.mfaEnabled && user.mfaSecretEncrypted) {
-    return { kind: 'mfa', mfaToken: signMfaToken(user.id) };
-  }
-  return { kind: 'session', ...(await issueSession(user, meta, false)) };
+    if (user.status !== 'ACTIVE') {
+      // Same answer as a wrong password: the status of an account is not disclosed.
+      await audit.record(
+        { organizationId: user.organizationId, actorUserId: user.id },
+        {
+          action: 'auth.login_failed',
+          entityType: 'user',
+          entityId: user.id,
+          metadata: { reason: 'user_disabled' },
+        },
+      );
+      throw new InvalidCredentialsError();
+    }
+    if (user.organization.status !== 'ACTIVE') {
+      await audit.record(
+        { organizationId: user.organizationId, actorUserId: user.id },
+        {
+          action: 'auth.login_failed',
+          entityType: 'user',
+          entityId: user.id,
+          metadata: { reason: 'organization_suspended' },
+        },
+      );
+      throw new ForbiddenError('This organization is suspended');
+    }
+
+    if (user.mfaEnabled && user.mfaSecretEncrypted) {
+      return { kind: 'mfa', mfaToken: signMfaToken(user.id) };
+    }
+    return { kind: 'session', ...(await issueSession(user, meta, false)) };
+  });
 }
 
 export async function verifyMfa(body: MfaVerifyBody, meta: SessionMeta): Promise<IssuedSession> {
+  const expired = () => new InvalidCredentialsError('The sign-in attempt expired; please sign in again');
   const claims = verifyMfaToken(body.mfaToken);
-  if (!claims) throw new InvalidCredentialsError('The sign-in attempt expired; please sign in again');
+  if (!claims) throw expired();
 
-  const user = await repository.findUserById(claims.userId);
-  if (!user || user.status !== 'ACTIVE' || user.organization.status !== 'ACTIVE') {
-    throw new InvalidCredentialsError('The sign-in attempt expired; please sign in again');
-  }
-  if (!user.mfaEnabled || !user.mfaSecretEncrypted) {
-    throw new InvalidCredentialsError('The sign-in attempt expired; please sign in again');
-  }
-  await assertNotLocked(user);
+  return oneAttemptAtATime(claims.userId, async () => {
+    const user = await repository.findUserById(claims.userId);
+    if (!user || user.status !== 'ACTIVE' || user.organization.status !== 'ACTIVE') throw expired();
+    if (!user.mfaEnabled || !user.mfaSecretEncrypted) throw expired();
+    await assertNotLocked(user);
 
-  const secret = secretBox.decryptString(user.mfaSecretEncrypted, { aad: mfaAad(user.id) });
-  if (!totp.check(body.code, secret)) return registerFailure(user, 'invalid_mfa_code');
+    const secret = secretBox.decryptString(user.mfaSecretEncrypted, { aad: mfaAad(user.id) });
+    if (!(await consumeLoginCode(user.id, secret, body.code))) {
+      return registerFailure(user, 'invalid_mfa_code');
+    }
+    // The password proof is single-use: a token that already led to a session is spent.
+    if (!(await ephemeral.consumeOnce(`mfa-token:${claims.tokenId}`, MFA_TOKEN_TTL_SECONDS))) throw expired();
 
-  return issueSession(user, meta, true);
+    return issueSession(user, meta, true);
+  });
 }
 
 /**
@@ -253,7 +308,7 @@ export async function refresh(refreshToken: string | undefined, meta: SessionMet
     if (current.revokedAt !== null) throw new SessionRevokedError();
     if (current.expiresAt.getTime() <= now.getTime()) throw new UnauthenticatedError('Session expired');
 
-    const nextToken = generateRefreshToken();
+    const nextToken = generateRefreshToken(current.id);
     const expiresAt = nextSessionExpiry(current.createdAt, now);
     // Compare-and-swap on the hash: of two simultaneous refreshes exactly one rotates.
     const rotated = await prisma.session.updateMany({
@@ -275,27 +330,49 @@ export async function refresh(refreshToken: string | undefined, meta: SessionMet
   }
 
   const previous = await prisma.session.findFirst({ where: { previousRefreshTokenHash: presentedHash } });
-  if (!previous) throw new UnauthenticatedError();
-  if (previous.revokedAt !== null) throw new SessionRevokedError();
+  if (previous) {
+    if (previous.revokedAt !== null) throw new SessionRevokedError();
 
-  const rotatedAt = previous.lastUsedAt?.getTime() ?? 0;
-  if (now.getTime() - rotatedAt <= REFRESH_REUSE_GRACE_SECONDS * 1000) {
-    const auth = await authenticateSession(previous.id);
-    return { auth, accessToken: accessTokenFor(auth), refresh: null };
+    const rotatedAt = previous.lastUsedAt?.getTime() ?? 0;
+    if (now.getTime() - rotatedAt <= REFRESH_REUSE_GRACE_SECONDS * 1000) {
+      const auth = await authenticateSession(previous.id);
+      return { auth, accessToken: accessTokenFor(auth), refresh: null };
+    }
+    // A rotated token came back outside the grace window: assume it was stolen.
+    return revokeAfterReuse(previous);
   }
 
-  // A rotated token came back outside the grace window: assume it was stolen.
+  // Neither the current nor the previous token. If it is nevertheless a token this API issued
+  // for a session (its MAC says so), it was superseded two or more rotations ago: somebody
+  // else has been refreshing with a copy. End the session for both parties.
+  //
+  // A session that has never rotated has no superseded token, so a mismatch there is not re-use:
+  // it is what a replaced AUTH_REFRESH_SECRET or a hand-edited row looks like, and it stays a
+  // plain 401 that leaves the session row alone.
+  const sessionId = refreshTokenSession(refreshToken);
+  const superseded = sessionId ? await prisma.session.findUnique({ where: { id: sessionId } }) : null;
+  if (!superseded || superseded.previousRefreshTokenHash === null) throw new UnauthenticatedError();
+  if (superseded.revokedAt !== null) throw new SessionRevokedError();
+  if (superseded.expiresAt.getTime() <= now.getTime()) throw new UnauthenticatedError('Session expired');
+  return revokeAfterReuse(superseded);
+}
+
+async function revokeAfterReuse(session: {
+  id: string;
+  organizationId: string;
+  userId: string;
+}): Promise<never> {
   const revoked = await prisma.$transaction(async (tx) => {
-    const done = await revokeSession(tx, previous.id, 'refresh_token_reuse');
+    const done = await revokeSession(tx, session.id, 'refresh_token_reuse');
     if (done) {
       await audit.record(
-        { tx, organizationId: previous.organizationId, actorUserId: previous.userId },
-        { action: 'auth.refresh_reuse_detected', entityType: 'session', entityId: previous.id },
+        { tx, organizationId: session.organizationId, actorUserId: session.userId },
+        { action: 'auth.refresh_reuse_detected', entityType: 'session', entityId: session.id },
       );
     }
     return done;
   });
-  if (revoked) realtime.disconnectSession(previous.id);
+  if (revoked) realtime.disconnectSession(session.id);
   throw new SessionRevokedError();
 }
 

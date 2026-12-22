@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { config } from '../../config';
 import { hmacSha256Hex, randomToken, safeEqual } from '../crypto/hash';
@@ -43,7 +44,10 @@ export function verifyAccessToken(token: string): AccessTokenClaims | null {
   }
 }
 
-/** Short-lived proof that the password step of a login succeeded (step 1 of 2 for MFA users). */
+/**
+ * Short-lived proof that the password step of a login succeeded (step 1 of 2 for MFA users).
+ * It carries a random id so that the verification step can accept each token only once.
+ */
 export function signMfaToken(userId: string): string {
   return jwt.sign({}, config.AUTH_ACCESS_SECRET, {
     algorithm: 'HS256',
@@ -51,10 +55,11 @@ export function signMfaToken(userId: string): string {
     issuer: ISSUER,
     audience: MFA_AUDIENCE,
     expiresIn: MFA_TOKEN_TTL_SECONDS,
+    jwtid: randomUUID(),
   });
 }
 
-export function verifyMfaToken(token: string): { userId: string } | null {
+export function verifyMfaToken(token: string): { userId: string; tokenId: string } | null {
   try {
     const payload = jwt.verify(token, config.AUTH_ACCESS_SECRET, {
       algorithms: ['HS256'],
@@ -62,15 +67,39 @@ export function verifyMfaToken(token: string): { userId: string } | null {
       audience: MFA_AUDIENCE,
     });
     if (typeof payload === 'string' || typeof payload.sub !== 'string') return null;
-    return { userId: payload.sub };
+    if (typeof payload.jti !== 'string' || payload.jti.length === 0) return null;
+    return { userId: payload.sub, tokenId: payload.jti };
   } catch {
     return null;
   }
 }
 
-/** New opaque refresh token (256 bits). Only its keyed hash is stored. */
-export function generateRefreshToken(): string {
-  return randomToken(32);
+/**
+ * New refresh token for a session: `<sessionId>.<256 random bits>.<mac>`. Opaque to the client;
+ * only its keyed hash is stored. The session id and the MAC let the API recognise a token of
+ * this session that was superseded long ago (see `refreshTokenSession`) without keeping a
+ * history of token hashes.
+ */
+export function generateRefreshToken(sessionId: string): string {
+  const body = `${sessionId}.${randomToken(32)}`;
+  return `${body}.${refreshTokenMac(body)}`;
+}
+
+/**
+ * The session a refresh token was issued for — for ANY token this API ever issued for it, however
+ * many rotations ago. Null for anything that does not carry a valid MAC (tokens in the format
+ * used before the session id was embedded, garbage, forgeries).
+ */
+export function refreshTokenSession(token: string): string | null {
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [sessionId = '', nonce = '', mac = ''] = parts;
+  if (!/^[0-9a-f-]{36}$/i.test(sessionId) || nonce.length === 0) return null;
+  return safeEqual(mac, refreshTokenMac(`${sessionId}.${nonce}`)) ? sessionId : null;
+}
+
+function refreshTokenMac(body: string): string {
+  return hmacSha256Hex(config.AUTH_REFRESH_SECRET, `refresh-token:${body}`);
 }
 
 /** HMAC-SHA256(AUTH_REFRESH_SECRET, token) — the value stored in sessions.refresh_token_hash. */

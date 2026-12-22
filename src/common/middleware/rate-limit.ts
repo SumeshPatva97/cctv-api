@@ -2,6 +2,7 @@ import type { Request, RequestHandler } from 'express';
 import { MemoryStore, rateLimit, type Store } from 'express-rate-limit';
 import { RedisStore, type RedisReply } from 'rate-limit-redis';
 import { config } from '../../config';
+import { resetEphemeralState } from '../auth/ephemeral';
 import { RateLimitedError } from '../errors';
 import { getRedis } from '../redis';
 
@@ -110,8 +111,12 @@ export function streamSessionRateLimiter(overrides: PresetOverrides = {}): Reque
   });
 }
 
-/** Clears every in-memory counter. Test helper; a no-op for Redis-backed stores. */
+/**
+ * Clears every in-memory counter, including the sign-in state of `common/auth/ephemeral`.
+ * Test helper; a no-op for Redis-backed stores.
+ */
 export async function resetRateLimiters(): Promise<void> {
+  resetEphemeralState();
   for (const { store } of limiters.values()) {
     if (store instanceof MemoryStore) await store.resetAll();
   }

@@ -6,6 +6,7 @@ import {
   hashRefreshToken,
   isValidCsrfToken,
   issueCsrfToken,
+  refreshTokenSession,
   signAccessToken,
   signMfaToken,
   verifyAccessToken,
@@ -120,7 +121,9 @@ describe('tokens', () => {
     expect(verifyMfaToken(access)).toBeNull();
 
     const mfa = signMfaToken('user-1');
-    expect(verifyMfaToken(mfa)).toEqual({ userId: 'user-1' });
+    expect(verifyMfaToken(mfa)).toEqual({ userId: 'user-1', tokenId: expect.any(String) });
+    // Every MFA token has its own id — that is what lets the verify step accept it only once.
+    expect(verifyMfaToken(signMfaToken('user-1'))?.tokenId).not.toBe(verifyMfaToken(mfa)?.tokenId);
     expect(verifyAccessToken(mfa)).toBeNull();
 
     expect(verifyAccessToken('garbage')).toBeNull();
@@ -128,14 +131,32 @@ describe('tokens', () => {
   });
 
   it('refresh tokens are opaque, high-entropy and stored only as a keyed hash', () => {
-    const token = generateRefreshToken();
-    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(generateRefreshToken()).not.toBe(token);
+    const sessionId = '0b0f7a52-6d0e-4a55-9d5e-6f1f4d1f2a10';
+    const token = generateRefreshToken(sessionId);
+    expect(token).toMatch(/^[0-9a-f-]{36}\.[A-Za-z0-9_-]{43}\.[0-9a-f]{64}$/);
+    expect(generateRefreshToken(sessionId)).not.toBe(token);
     const hash = hashRefreshToken(token);
     expect(hash).toMatch(/^[0-9a-f]{64}$/);
     expect(hashRefreshToken(token)).toBe(hash);
     // Keyed (HMAC), i.e. not the plain SHA-256 an attacker with a database dump could precompute.
     expect(hash).not.toBe(sha256Hex(token));
+  });
+
+  it('a refresh token names its session only when its MAC is intact', () => {
+    const sessionId = '0b0f7a52-6d0e-4a55-9d5e-6f1f4d1f2a10';
+    const other = '7c1b3f0e-2a44-4b0c-8f63-0a5d7e9b1c22';
+    const token = generateRefreshToken(sessionId);
+    expect(refreshTokenSession(token)).toBe(sessionId);
+
+    const [, nonce, mac] = token.split('.');
+    // Re-pointing a token at another session, or changing its random part, breaks the MAC.
+    expect(refreshTokenSession(`${other}.${nonce}.${mac}`)).toBeNull();
+    expect(refreshTokenSession(`${sessionId}.${nonce}x.${mac}`)).toBeNull();
+    expect(refreshTokenSession(`${sessionId}.${nonce}.${'0'.repeat(64)}`)).toBeNull();
+    // Tokens in the old opaque format, and garbage, name no session.
+    expect(refreshTokenSession('A'.repeat(43))).toBeNull();
+    expect(refreshTokenSession('')).toBeNull();
+    expect(refreshTokenSession('a.b.c.d')).toBeNull();
   });
 
   it('CSRF tokens are signed', () => {
