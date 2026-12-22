@@ -61,6 +61,11 @@ export type ApiPathDefinition = {
   absolutePath?: boolean;
   tags: string[];
   summary: string;
+  /**
+   * Stable, unique name of the operation (`listSites`, `checkIn`, …) — the key of the operation in
+   * generated clients. Derived from method and path when omitted (`getCamerasByCameraIdHealth`).
+   */
+  operationId?: string;
   description?: string;
   /** `public` = no cookie; `session` = access cookie; `refresh` = refresh cookie. */
   auth: 'public' | 'session' | 'refresh';
@@ -76,6 +81,8 @@ export type ApiPathDefinition = {
     | { status: 204; description?: string };
   /** Additional documented error codes beyond the automatic ones. */
   errors?: ErrorCode[];
+  /** Further non-envelope answers, by status (e.g. the 503 body of the readiness probe). */
+  otherResponses?: Record<number, { description: string; schema: ZodTypeAny }>;
 };
 
 const ERROR_DESCRIPTIONS: Partial<Record<number, string>> = {
@@ -91,6 +98,24 @@ const ERROR_DESCRIPTIONS: Partial<Record<number, string>> = {
   501: 'Not implemented',
   503: 'Service unavailable',
 };
+
+/** `get` + `/cameras/{cameraId}/health` → `getCamerasByCameraIdHealth`. */
+export function deriveOperationId(method: string, path: string): string {
+  const pascal = (text: string) =>
+    text
+      .split(/[^A-Za-z0-9]+/)
+      .filter(Boolean)
+      .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+      .join('');
+  const segments = path
+    .split('/')
+    .filter(Boolean)
+    .map((segment) => {
+      const parameter = /^\{(.+)\}$/.exec(segment);
+      return parameter ? `By${pascal(parameter[1] ?? '')}` : pascal(segment);
+    });
+  return `${method.toLowerCase()}${segments.join('')}`;
+}
 
 export function registerApiPath(registry: OpenAPIRegistry, definition: ApiPathDefinition): void {
   const { method, request, response } = definition;
@@ -145,6 +170,13 @@ export function registerApiPath(registry: OpenAPIRegistry, definition: ApiPathDe
     };
   }
 
+  for (const [status, other] of Object.entries(definition.otherResponses ?? {})) {
+    responses[Number(status)] = {
+      description: other.description,
+      content: { 'application/json': { schema: other.schema } },
+    };
+  }
+
   const headerShape: Record<string, ZodTypeAny> = {};
   if (isMutation && isApi) {
     headerShape[CSRF_HEADER_NAME] = z.string().openapi({ description: 'Must equal the `cctv_csrf` cookie' });
@@ -181,6 +213,7 @@ export function registerApiPath(registry: OpenAPIRegistry, definition: ApiPathDe
     path: isApi ? `${API_BASE_PATH}${definition.path}` : definition.path,
     tags: definition.tags,
     summary: definition.summary,
+    operationId: definition.operationId ?? deriveOperationId(method, definition.path),
     ...(descriptionParts.length > 0 ? { description: descriptionParts.join('\n\n') } : {}),
     security:
       definition.auth === 'session'

@@ -18,7 +18,7 @@ export const emailSchema = z
   .max(254)
   .email()
   .transform((value) => value.toLowerCase())
-  .openapi({ type: 'string', format: 'email', example: 'person@example.com' });
+  .openapi({ format: 'email', example: 'person@example.com' });
 
 export const passwordSchema = z
   .string()
@@ -53,7 +53,17 @@ export const isoDateTimeSchema = z
   .string()
   .datetime({ offset: true })
   .transform((value) => new Date(value))
-  .openapi({ type: 'string', format: 'date-time', example: '2026-11-30T08:30:00.000Z' });
+  .openapi({ format: 'date-time', example: '2026-11-30T08:30:00.000Z' });
 
 /** Response-side timestamp (ISO 8601 UTC string). */
 export const timestampSchema = z.string().datetime().openapi({ example: '2026-11-30T08:30:00.000Z' });
+
+/** A JSON object with free-form content (audit and attendance-event metadata). */
+export const jsonObjectSchema = z.record(z.unknown());
+
+/** Stored JSON as a `jsonObjectSchema` value: objects pass, anything else is wrapped, null stays null. */
+export function toJsonObject(value: unknown): Record<string, unknown> | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>;
+  return { value };
+}

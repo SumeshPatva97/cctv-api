@@ -7,6 +7,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/permissions',
+    operationId: 'listPermissions',
     tags: ['Roles'],
     summary: 'List the permission catalog (unpaginated)',
     auth: 'session',

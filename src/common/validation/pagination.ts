@@ -55,8 +55,9 @@ export function sortSchema<const F extends string>(
     })
     .openapi({
       type: 'string',
-      description: `Sort as "field:asc|desc". Allowed fields: ${allowedFields.join(', ')}`,
-      example: defaultSort,
+      enum: allowedFields.flatMap((field) => [`${field}:asc`, `${field}:desc`]),
+      default: defaultSort,
+      description: `Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: ${allowedFields.join(', ')}`,
     });
 }
 

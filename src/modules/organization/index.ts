@@ -9,6 +9,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/organization',
+    operationId: 'getOrganization',
     tags,
     summary: 'Get the organization and its settings',
     auth: 'session',
@@ -18,6 +19,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'patch',
     path: '/organization',
+    operationId: 'updateOrganization',
     tags,
     summary: 'Update the organization name, timezone or settings (partial)',
     auth: 'session',

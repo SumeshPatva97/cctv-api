@@ -2,6 +2,7 @@ import {
   booleanQuerySchema,
   idParams,
   isoDateSchema,
+  jsonObjectSchema,
   paginationQuerySchema,
   searchQuerySchema,
   sortSchema,
@@ -18,7 +19,7 @@ const instantSchema = z
   .string()
   .datetime({ offset: true })
   .transform((value) => new Date(value).toISOString())
-  .openapi({ type: 'string', format: 'date-time', example: '2026-11-30T03:30:00.000Z' });
+  .openapi({ format: 'date-time', example: '2026-11-30T03:30:00.000Z' });
 
 /** `from` / `to`: a calendar date, or an ISO timestamp (taken as its date in the organization timezone). */
 const dateFilterSchema = z
@@ -85,7 +86,7 @@ export const attendanceEventSchema = z
     source: sourceSchema,
     actor: z.object({ id: uuidSchema, fullName: z.string() }).nullable(),
     note: z.string().nullable(),
-    metadata: z.unknown().nullable(),
+    metadata: jsonObjectSchema.nullable(),
   })
   .openapi('AttendanceEvent');
 export type AttendanceEventDto = z.infer<typeof attendanceEventSchema>;

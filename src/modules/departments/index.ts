@@ -16,6 +16,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/departments',
+    operationId: 'listDepartments',
     tags,
     summary: 'List departments',
     description: 'Also readable with `employees:read` (department picker).',
@@ -27,6 +28,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/departments',
+    operationId: 'createDepartment',
     tags,
     summary: 'Create a department',
     auth: 'session',
@@ -38,6 +40,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/departments/{departmentId}',
+    operationId: 'getDepartment',
     tags,
     summary: 'Get a department',
     auth: 'session',
@@ -48,6 +51,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'patch',
     path: '/departments/{departmentId}',
+    operationId: 'updateDepartment',
     tags,
     summary: 'Update, archive or restore a department',
     description:
@@ -61,6 +65,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'delete',
     path: '/departments/{departmentId}',
+    operationId: 'archiveDepartment',
     tags,
     summary: 'Archive a department (409 while active employees remain)',
     auth: 'session',

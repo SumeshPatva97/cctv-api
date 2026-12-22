@@ -1,4 +1,5 @@
 import {
+  jsonObjectSchema,
   paginationQuerySchema,
   searchQuerySchema,
   sortSchema,
@@ -37,7 +38,7 @@ export const auditLogSchema = z
     entityType: z.string(),
     entityId: z.string().nullable(),
     actor: z.object({ id: uuidSchema, fullName: z.string(), email: z.string() }).nullable(),
-    metadata: z.unknown().nullable(),
+    metadata: jsonObjectSchema.nullable(),
     requestId: z.string().nullable(),
     ipAddress: z.string().nullable(),
     createdAt: timestampSchema,

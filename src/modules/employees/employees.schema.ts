@@ -93,7 +93,7 @@ const contactEmailSchema = z
   .max(254)
   .email()
   .transform((value) => value.toLowerCase())
-  .openapi({ type: 'string', format: 'email' });
+  .openapi({ format: 'email' });
 const phoneSchema = z
   .string()
   .trim()

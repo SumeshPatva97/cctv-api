@@ -15,6 +15,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/roles',
+    operationId: 'listRoles',
     tags,
     summary: 'List roles',
     description: 'Also allowed with `users:read` (role picker of the user form).',
@@ -26,6 +27,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/roles',
+    operationId: 'createRole',
     tags,
     summary: 'Create a custom role',
     description: 'A role may only contain permissions the caller holds organization-wide (`403` otherwise).',
@@ -38,6 +40,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/roles/{roleId}',
+    operationId: 'getRole',
     tags,
     summary: 'Get a role',
     auth: 'session',
@@ -48,6 +51,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'patch',
     path: '/roles/{roleId}',
+    operationId: 'updateRole',
     tags,
     summary: 'Update a custom role (system roles: 409)',
     auth: 'session',
@@ -59,6 +63,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'delete',
     path: '/roles/{roleId}',
+    operationId: 'deleteRole',
     tags,
     summary: 'Delete a custom role (system roles or roles with users: 409)',
     auth: 'session',

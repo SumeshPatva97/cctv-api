@@ -19,6 +19,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/reports/attendance',
+    operationId: 'getAttendanceReport',
     tags,
     summary: 'Attendance report: one row per employee and work date (attended or absent)',
     description:
@@ -32,6 +33,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/reports/working-hours',
+    operationId: 'getWorkingHoursReport',
     tags,
     summary: 'Working-hours report: one row per employee',
     description: rangeNote,
@@ -43,6 +45,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/reports/camera-health',
+    operationId: 'getCameraHealthReport',
     tags,
     summary: 'Camera health report: one row per camera in the caller’s camera scope',
     description: `${rangeNote} Requires \`reports:view\` AND \`cameras:read\`.`,
@@ -56,6 +59,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registry.registerPath({
     method: 'post',
     path: '/api/v1/reports/exports',
+    operationId: 'exportReport',
     tags,
     summary: 'Export a report as CSV',
     description:

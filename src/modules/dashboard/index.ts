@@ -7,6 +7,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/dashboard/summary',
+    operationId: 'getDashboardSummary',
     tags: ['Dashboard'],
     summary: 'Dashboard summary for a date',
     description:

@@ -16,6 +16,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/users',
+    operationId: 'listUsers',
     tags,
     summary: 'List users',
     auth: 'session',
@@ -26,6 +27,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/users',
+    operationId: 'createUser',
     tags,
     summary: 'Create a user (must change password at first sign-in)',
     description:
@@ -40,6 +42,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/users/{userId}',
+    operationId: 'getUser',
     tags,
     summary: 'Get a user',
     auth: 'session',
@@ -50,6 +53,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'patch',
     path: '/users/{userId}',
+    operationId: 'updateUser',
     tags,
     summary: 'Update a user, its status, role grants or employee link',
     description:
@@ -65,6 +69,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/users/{userId}/reset-password',
+    operationId: 'resetUserPassword',
     tags,
     summary: 'Set a temporary password (forces a change, revokes sessions)',
     auth: 'session',
@@ -76,6 +81,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/users/{userId}/reset-mfa',
+    operationId: 'resetUserMfa',
     tags,
     summary: 'Remove the MFA enrolment of a user',
     auth: 'session',
@@ -87,6 +93,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/users/{userId}/revoke-sessions',
+    operationId: 'revokeUserSessions',
     tags,
     summary: 'Revoke every session of a user',
     auth: 'session',

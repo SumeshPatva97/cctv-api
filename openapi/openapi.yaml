@@ -105,7 +105,6 @@ components:
           type: string
           enum:
             - ok
-            - unavailable
         checks:
           type: object
           properties:
@@ -113,6 +112,38 @@ components:
               type: string
               enum:
                 - ok
+            redis:
+              type: string
+              enum:
+                - ok
+                - error
+                - disabled
+            streaming:
+              type: string
+              enum:
+                - ok
+                - degraded
+                - disabled
+          required:
+            - database
+            - redis
+            - streaming
+      required:
+        - status
+        - checks
+    HealthUnavailable:
+      type: object
+      properties:
+        status:
+          type: string
+          enum:
+            - unavailable
+        checks:
+          type: object
+          properties:
+            database:
+              type: string
+              enum:
                 - error
             redis:
               type: string
@@ -140,6 +171,23 @@ components:
           type: string
       required:
         - csrfToken
+    LoginRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          maxLength: 254
+          format: email
+          example: person@example.com
+        password:
+          type: string
+          minLength: 1
+          maxLength: 1024
+          format: password
+      required:
+        - email
+        - password
+      additionalProperties: false
     Me:
       type: object
       properties:
@@ -266,22 +314,6 @@ components:
       anyOf:
         - $ref: "#/components/schemas/SessionResponse"
         - $ref: "#/components/schemas/MfaChallenge"
-    LoginRequest:
-      type: object
-      properties:
-        email:
-          type: string
-          format: email
-          example: person@example.com
-        password:
-          type: string
-          minLength: 1
-          maxLength: 1024
-          format: password
-      required:
-        - email
-        - password
-      additionalProperties: false
     MfaVerifyRequest:
       type: object
       properties:
@@ -606,6 +638,7 @@ components:
       properties:
         email:
           type: string
+          maxLength: 254
           format: email
           example: person@example.com
         fullName:
@@ -864,7 +897,10 @@ components:
             - fullName
             - email
         metadata:
+          type: object
           nullable: true
+          additionalProperties:
+            nullable: true
         requestId:
           type: string
           nullable: true
@@ -881,6 +917,7 @@ components:
         - entityType
         - entityId
         - actor
+        - metadata
         - requestId
         - ipAddress
         - createdAt
@@ -1175,6 +1212,8 @@ components:
           maxLength: 100
         email:
           type: string
+          nullable: true
+          maxLength: 254
           format: email
         phone:
           type: string
@@ -1234,6 +1273,8 @@ components:
           maxLength: 100
         email:
           type: string
+          nullable: true
+          maxLength: 254
           format: email
         phone:
           type: string
@@ -1549,7 +1590,6 @@ components:
       additionalProperties: false
     AttendanceDay:
       type: object
-      nullable: true
       properties:
         id:
           type: string
@@ -1671,7 +1711,6 @@ components:
         - hasAdjustments
         - createdAt
         - updatedAt
-      description: Stored totals (completed sessions only); the live* fields include the running session
     Break:
       type: object
       properties:
@@ -1708,7 +1747,6 @@ components:
         - durationSeconds
     WorkSession:
       type: object
-      nullable: true
       properties:
         id:
           type: string
@@ -1797,13 +1835,18 @@ components:
             - endLocalTime
             - lateGraceMinutes
         day:
-          $ref: "#/components/schemas/AttendanceDay"
+          allOf:
+            - $ref: "#/components/schemas/AttendanceDay"
+          nullable: true
+          description: Stored totals (completed sessions only); the live* fields include the running session
         openSession:
-          $ref: "#/components/schemas/WorkSession"
+          allOf:
+            - $ref: "#/components/schemas/WorkSession"
+          nullable: true
         openBreak:
           allOf:
             - $ref: "#/components/schemas/Break"
-            - nullable: true
+          nullable: true
         liveGrossWorkSeconds:
           type: integer
         liveBreakSeconds:
@@ -1896,8 +1939,8 @@ components:
       properties:
         clientTime:
           type: string
-          description: Client clock at the time of the action. Stored as context only; the server clock is authoritative.
           format: date-time
+          description: Client clock at the time of the action. Stored as context only; the server clock is authoritative.
           example: 2026-11-30T03:30:00.000Z
         siteId:
           type: string
@@ -1912,8 +1955,8 @@ components:
       properties:
         clientTime:
           type: string
-          description: Client clock at the time of the action. Stored as context only; the server clock is authoritative.
           format: date-time
+          description: Client clock at the time of the action. Stored as context only; the server clock is authoritative.
           example: 2026-11-30T03:30:00.000Z
         note:
           type: string
@@ -1932,8 +1975,8 @@ components:
           default: REST
         clientTime:
           type: string
-          description: Client clock at the time of the action. Stored as context only; the server clock is authoritative.
           format: date-time
+          description: Client clock at the time of the action. Stored as context only; the server clock is authoritative.
           example: 2026-11-30T03:30:00.000Z
       additionalProperties: false
     BreakEndRequest:
@@ -1941,8 +1984,8 @@ components:
       properties:
         clientTime:
           type: string
-          description: Client clock at the time of the action. Stored as context only; the server clock is authoritative.
           format: date-time
+          description: Client clock at the time of the action. Stored as context only; the server clock is authoritative.
           example: 2026-11-30T03:30:00.000Z
       additionalProperties: false
     AttendanceEvent:
@@ -1994,7 +2037,10 @@ components:
           type: string
           nullable: true
         metadata:
+          type: object
           nullable: true
+          additionalProperties:
+            nullable: true
       required:
         - id
         - eventType
@@ -2004,6 +2050,7 @@ components:
         - source
         - actor
         - note
+        - metadata
     CorrectionChange:
       oneOf:
         - type: object
@@ -3175,6 +3222,7 @@ components:
           type: string
         email:
           type: string
+          maxLength: 254
           format: email
           example: person@example.com
       required:
@@ -3241,14 +3289,6 @@ components:
         - token
         - expiresAt
         - iceServers
-    MediaMtxAuthResponse:
-      type: object
-      properties:
-        expireAt:
-          type: string
-          format: date-time
-          description: "Present for an allowed viewer: the gateway closes the session at this instant"
-          example: 2026-11-30T08:30:00.000Z
     MediaMtxAuthRequest:
       type: object
       properties:
@@ -3285,6 +3325,14 @@ components:
           maxLength: 2048
       required:
         - action
+    MediaMtxAuthResponse:
+      type: object
+      properties:
+        expireAt:
+          type: string
+          format: date-time
+          description: "Present for an allowed viewer: the gateway closes the session at this instant"
+          example: 2026-11-30T08:30:00.000Z
   parameters: {}
 paths:
   /health/live:
@@ -3292,6 +3340,7 @@ paths:
       tags:
         - Health
       summary: Liveness probe
+      operationId: getHealthLive
       security: []
       responses:
         "200":
@@ -3311,7 +3360,8 @@ paths:
       tags:
         - Health
       summary: Readiness probe
-      description: 'Returns 503 (same body shape, `status: "unavailable"`) only when the database is down. Redis and streaming problems are reported in `checks` but never fail readiness.'
+      operationId: getHealthReady
+      description: Returns 503 only when the database is down. Redis and streaming problems are reported in `checks` but never fail readiness.
       security: []
       responses:
         "200":
@@ -3326,11 +3376,18 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: The database is unreachable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthUnavailable"
   /api/v1/auth/csrf:
     get:
       tags:
         - Auth
       summary: Issue the CSRF cookie and return its value
+      operationId: getCsrfToken
       security: []
       responses:
         "200":
@@ -3355,6 +3412,7 @@ paths:
       tags:
         - Auth
       summary: Sign in with e-mail and password
+      operationId: login
       description: Sets the session cookies, or returns an MFA challenge when the account has MFA enabled. Five consecutive failures lock the account for 15 minutes; also rate-limited per IP.
       security: []
       parameters:
@@ -3423,6 +3481,7 @@ paths:
       tags:
         - Auth
       summary: Complete an MFA sign-in
+      operationId: verifyMfa
       security: []
       parameters:
         - schema:
@@ -3490,6 +3549,7 @@ paths:
       tags:
         - Auth
       summary: Rotate the refresh token and issue a new access cookie
+      operationId: refreshSession
       description: Re-use of an already rotated refresh token (outside a ~10 s grace window) revokes the session → `SESSION_REVOKED`.
       security:
         - refreshCookie: []
@@ -3535,6 +3595,7 @@ paths:
       tags:
         - Auth
       summary: Revoke the current session and clear the cookies
+      operationId: logout
       security:
         - accessCookie: []
       parameters:
@@ -3570,6 +3631,7 @@ paths:
       tags:
         - Auth
       summary: Current user, roles and permissions
+      operationId: getMe
       security:
         - accessCookie: []
       responses:
@@ -3601,6 +3663,7 @@ paths:
       tags:
         - Auth
       summary: Change the own password (revokes every other session)
+      operationId: changePassword
       security:
         - accessCookie: []
       parameters:
@@ -3654,6 +3717,7 @@ paths:
       tags:
         - Auth
       summary: Start TOTP enrolment (not enabled until /auth/mfa/enable)
+      operationId: setupMfa
       security:
         - accessCookie: []
       parameters:
@@ -3704,6 +3768,7 @@ paths:
       tags:
         - Auth
       summary: Confirm TOTP enrolment with a code
+      operationId: enableMfa
       security:
         - accessCookie: []
       parameters:
@@ -3763,6 +3828,7 @@ paths:
       tags:
         - Auth
       summary: Disable TOTP (requires password and a current code)
+      operationId: disableMfa
       security:
         - accessCookie: []
       parameters:
@@ -3822,6 +3888,7 @@ paths:
       tags:
         - Organization
       summary: Get the organization and its settings
+      operationId: getOrganization
       description: "**Permission:** `settings:read`"
       security:
         - accessCookie: []
@@ -3859,6 +3926,7 @@ paths:
       tags:
         - Organization
       summary: Update the organization name, timezone or settings (partial)
+      operationId: updateOrganization
       description: "**Permission:** `settings:manage`"
       security:
         - accessCookie: []
@@ -3916,6 +3984,7 @@ paths:
       tags:
         - Sites
       summary: List sites
+      operationId: listSites
       description: |-
         Also readable with `cameras:read` / `employees:read` / `users:read` (pickers). Callers whose grants are all limited to sites only see those sites.
 
@@ -3943,8 +4012,13 @@ paths:
           in: query
         - schema:
             type: string
-            description: 'Sort as "field:asc|desc". Allowed fields: name, createdAt'
-            example: name:asc
+            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: name, createdAt'
+            enum:
+              - name:asc
+              - name:desc
+              - createdAt:asc
+              - createdAt:desc
+            default: name:asc
           required: false
           name: sort
           in: query
@@ -4008,6 +4082,7 @@ paths:
       tags:
         - Sites
       summary: Create a site
+      operationId: createSite
       description: "**Permission:** `sites:manage`"
       security:
         - accessCookie: []
@@ -4071,6 +4146,7 @@ paths:
       tags:
         - Sites
       summary: Get a site
+      operationId: getSite
       description: "**Permission:** `sites:read` or `cameras:read` or `employees:read` or `users:read`"
       security:
         - accessCookie: []
@@ -4127,6 +4203,7 @@ paths:
       tags:
         - Sites
       summary: Update or archive a site
+      operationId: updateSite
       description: "**Permission:** `sites:manage`"
       security:
         - accessCookie: []
@@ -4202,6 +4279,7 @@ paths:
       tags:
         - Users
       summary: List users
+      operationId: listUsers
       description: "**Permission:** `users:read`"
       security:
         - accessCookie: []
@@ -4226,8 +4304,17 @@ paths:
           in: query
         - schema:
             type: string
-            description: 'Sort as "field:asc|desc". Allowed fields: fullName, email, createdAt, lastLoginAt'
-            example: fullName:asc
+            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: fullName, email, createdAt, lastLoginAt'
+            enum:
+              - fullName:asc
+              - fullName:desc
+              - email:asc
+              - email:desc
+              - createdAt:asc
+              - createdAt:desc
+              - lastLoginAt:asc
+              - lastLoginAt:desc
+            default: fullName:asc
           required: false
           name: sort
           in: query
@@ -4297,6 +4384,7 @@ paths:
       tags:
         - Users
       summary: Create a user (must change password at first sign-in)
+      operationId: createUser
       description: |-
         Role grants are limited by the caller’s own permissions: granting a role that contains a permission the caller does not hold organization-wide is `403 FORBIDDEN`.
 
@@ -4369,6 +4457,7 @@ paths:
       tags:
         - Users
       summary: Get a user
+      operationId: getUser
       description: "**Permission:** `users:read`"
       security:
         - accessCookie: []
@@ -4425,6 +4514,7 @@ paths:
       tags:
         - Users
       summary: Update a user, its status, role grants or employee link
+      operationId: updateUser
       description: |-
         Disabling a user or changing role grants revokes every session of that user. A user cannot disable themselves, remove their own last SUPER_ADMIN grant, or leave the organization without an active super admin (`409 CONFLICT`).
 
@@ -4509,6 +4599,7 @@ paths:
       tags:
         - Users
       summary: Set a temporary password (forces a change, revokes sessions)
+      operationId: resetUserPassword
       description: "**Permission:** `users:manage`"
       security:
         - accessCookie: []
@@ -4575,6 +4666,7 @@ paths:
       tags:
         - Users
       summary: Remove the MFA enrolment of a user
+      operationId: resetUserMfa
       description: "**Permission:** `users:manage`"
       security:
         - accessCookie: []
@@ -4635,6 +4727,7 @@ paths:
       tags:
         - Users
       summary: Revoke every session of a user
+      operationId: revokeUserSessions
       description: "**Permission:** `users:manage`"
       security:
         - accessCookie: []
@@ -4689,6 +4782,7 @@ paths:
       tags:
         - Roles
       summary: List roles
+      operationId: listRoles
       description: |-
         Also allowed with `users:read` (role picker of the user form).
 
@@ -4716,8 +4810,13 @@ paths:
           in: query
         - schema:
             type: string
-            description: 'Sort as "field:asc|desc". Allowed fields: name, createdAt'
-            example: name:asc
+            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: name, createdAt'
+            enum:
+              - name:asc
+              - name:desc
+              - createdAt:asc
+              - createdAt:desc
+            default: name:asc
           required: false
           name: sort
           in: query
@@ -4773,6 +4872,7 @@ paths:
       tags:
         - Roles
       summary: Create a custom role
+      operationId: createRole
       description: |-
         A role may only contain permissions the caller holds organization-wide (`403` otherwise).
 
@@ -4839,6 +4939,7 @@ paths:
       tags:
         - Roles
       summary: Get a role
+      operationId: getRole
       description: "**Permission:** `roles:read`"
       security:
         - accessCookie: []
@@ -4895,6 +4996,7 @@ paths:
       tags:
         - Roles
       summary: "Update a custom role (system roles: 409)"
+      operationId: updateRole
       description: "**Permission:** `roles:manage`"
       security:
         - accessCookie: []
@@ -4969,6 +5071,7 @@ paths:
       tags:
         - Roles
       summary: "Delete a custom role (system roles or roles with users: 409)"
+      operationId: deleteRole
       description: "**Permission:** `roles:manage`"
       security:
         - accessCookie: []
@@ -5029,6 +5132,7 @@ paths:
       tags:
         - Roles
       summary: List the permission catalog (unpaginated)
+      operationId: listPermissions
       description: "**Permission:** `roles:read`"
       security:
         - accessCookie: []
@@ -5069,6 +5173,7 @@ paths:
       tags:
         - Audit
       summary: List audit log entries
+      operationId: listAuditLogs
       description: |-
         `from` / `to` accept a date (whole local day in the organization timezone) or an ISO 8601 timestamp.
 
@@ -5096,8 +5201,11 @@ paths:
           in: query
         - schema:
             type: string
-            description: 'Sort as "field:asc|desc". Allowed fields: createdAt'
-            example: createdAt:desc
+            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: createdAt'
+            enum:
+              - createdAt:asc
+              - createdAt:desc
+            default: createdAt:desc
           required: false
           name: sort
           in: query
@@ -5193,6 +5301,7 @@ paths:
       tags:
         - Departments
       summary: List departments
+      operationId: listDepartments
       description: |-
         Also readable with `employees:read` (department picker).
 
@@ -5220,8 +5329,13 @@ paths:
           in: query
         - schema:
             type: string
-            description: 'Sort as "field:asc|desc". Allowed fields: name, createdAt'
-            example: name:asc
+            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: name, createdAt'
+            enum:
+              - name:asc
+              - name:desc
+              - createdAt:asc
+              - createdAt:desc
+            default: name:asc
           required: false
           name: sort
           in: query
@@ -5291,6 +5405,7 @@ paths:
       tags:
         - Departments
       summary: Create a department
+      operationId: createDepartment
       description: "**Permission:** `departments:manage`"
       security:
         - accessCookie: []
@@ -5360,6 +5475,7 @@ paths:
       tags:
         - Departments
       summary: Get a department
+      operationId: getDepartment
       description: "**Permission:** `departments:read` or `employees:read`"
       security:
         - accessCookie: []
@@ -5416,6 +5532,7 @@ paths:
       tags:
         - Departments
       summary: Update, archive or restore a department
+      operationId: updateDepartment
       description: |-
         `status: "ACTIVE"` restores an archived department. Nullable fields are cleared with `null`.
 
@@ -5499,6 +5616,7 @@ paths:
       tags:
         - Departments
       summary: Archive a department (409 while active employees remain)
+      operationId: archiveDepartment
       description: "**Permission:** `departments:manage`"
       security:
         - accessCookie: []
@@ -5559,6 +5677,7 @@ paths:
       tags:
         - Employees
       summary: List employees within the caller’s data scope
+      operationId: listEmployees
       description: "**Permission:** `employees:read`"
       security:
         - accessCookie: []
@@ -5583,8 +5702,15 @@ paths:
           in: query
         - schema:
             type: string
-            description: 'Sort as "field:asc|desc". Allowed fields: employeeCode, lastName, createdAt'
-            example: employeeCode:asc
+            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: employeeCode, lastName, createdAt'
+            enum:
+              - employeeCode:asc
+              - employeeCode:desc
+              - lastName:asc
+              - lastName:desc
+              - createdAt:asc
+              - createdAt:desc
+            default: employeeCode:asc
           required: false
           name: sort
           in: query
@@ -5667,6 +5793,7 @@ paths:
       tags:
         - Employees
       summary: Create an employee
+      operationId: createEmployee
       description: |-
         The new employee must fall inside the caller’s `employees:manage` scope (403 otherwise).
 
@@ -5739,6 +5866,7 @@ paths:
       tags:
         - Employees
       summary: The caller’s own employee record (404 when the login is not linked to one)
+      operationId: getMyEmployee
       security:
         - accessCookie: []
       responses:
@@ -5776,6 +5904,7 @@ paths:
       tags:
         - Employees
       summary: Get an employee (404 outside the caller’s scope)
+      operationId: getEmployee
       description: "**Permission:** `employees:read`"
       security:
         - accessCookie: []
@@ -5832,6 +5961,7 @@ paths:
       tags:
         - Employees
       summary: Update an employee, its status, or link/unlink its login
+      operationId: updateEmployee
       description: |-
         Employees are never deleted; set `status`. Nullable fields are cleared with `null`.
 
@@ -5916,6 +6046,7 @@ paths:
       tags:
         - Employees
       summary: List the shift assignments of an employee (unpaginated, newest first)
+      operationId: listEmployeeShiftAssignments
       description: |-
         Requires `employees:read` in scope, or the employee is the caller.
 
@@ -5977,6 +6108,7 @@ paths:
       tags:
         - Employees
       summary: Assign a shift from a date
+      operationId: createEmployeeShiftAssignment
       description: |-
         Closes the currently open-ended assignment the day before `effectiveFrom`. Any remaining overlap is `409 CONFLICT`.
 
@@ -6061,6 +6193,7 @@ paths:
       tags:
         - Employees
       summary: Delete a future-dated assignment (409 when it has already started)
+      operationId: deleteEmployeeShiftAssignment
       description: "**Permission:** `employees:manage`"
       security:
         - accessCookie: []
@@ -6127,6 +6260,7 @@ paths:
       tags:
         - Shifts
       summary: List shifts
+      operationId: listShifts
       description: |-
         Also readable with `employees:read` (shift picker).
 
@@ -6154,8 +6288,15 @@ paths:
           in: query
         - schema:
             type: string
-            description: 'Sort as "field:asc|desc". Allowed fields: name, startLocalTime, createdAt'
-            example: name:asc
+            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: name, startLocalTime, createdAt'
+            enum:
+              - name:asc
+              - name:desc
+              - startLocalTime:asc
+              - startLocalTime:desc
+              - createdAt:asc
+              - createdAt:desc
+            default: name:asc
           required: false
           name: sort
           in: query
@@ -6219,6 +6360,7 @@ paths:
       tags:
         - Shifts
       summary: Create a shift
+      operationId: createShift
       description: |-
         When `endLocalTime` <= `startLocalTime` the shift is overnight and ends on the next local day.
 
@@ -6285,6 +6427,7 @@ paths:
       tags:
         - Shifts
       summary: Get a shift
+      operationId: getShift
       description: "**Permission:** `shifts:read` or `employees:read`"
       security:
         - accessCookie: []
@@ -6341,6 +6484,7 @@ paths:
       tags:
         - Shifts
       summary: Update, archive or restore a shift
+      operationId: updateShift
       description: "**Permission:** `shifts:manage`"
       security:
         - accessCookie: []
@@ -6415,6 +6559,7 @@ paths:
       tags:
         - Shifts
       summary: Archive a shift (409 while it has current or future assignments)
+      operationId: archiveShift
       description: "**Permission:** `shifts:manage`"
       security:
         - accessCookie: []
@@ -6475,6 +6620,7 @@ paths:
       tags:
         - Attendance
       summary: Own current attendance state, live totals and allowed actions
+      operationId: getMyAttendanceToday
       description: "**Permission:** `attendance:self`"
       security:
         - accessCookie: []
@@ -6513,6 +6659,7 @@ paths:
       tags:
         - Attendance
       summary: "Own attendance days (default: last 30 days)"
+      operationId: listMyAttendance
       description: "**Permission:** `attendance:self`"
       security:
         - accessCookie: []
@@ -6593,6 +6740,7 @@ paths:
       tags:
         - Attendance
       summary: "Own totals for a date range (default: last 30 days, at most 366 days)"
+      operationId: getMyAttendanceSummary
       description: "**Permission:** `attendance:self`"
       security:
         - accessCookie: []
@@ -6650,6 +6798,7 @@ paths:
       tags:
         - Attendance
       summary: Check in (starts a work session)
+      operationId: checkIn
       description: |-
         The server clock is authoritative; `clientTime` is stored as context only. Requires `Idempotency-Key`: the same key and body replays the original response (`Idempotency-Replayed: true`).
 
@@ -6730,6 +6879,7 @@ paths:
       tags:
         - Attendance
       summary: Check out (ends the open work session; an open break ends at the same instant)
+      operationId: checkOut
       description: |-
         The server clock is authoritative; `clientTime` is stored as context only. Requires `Idempotency-Key`: the same key and body replays the original response (`Idempotency-Replayed: true`).
 
@@ -6804,6 +6954,7 @@ paths:
       tags:
         - Attendance
       summary: Start a break
+      operationId: startBreak
       description: |-
         The server clock is authoritative; `clientTime` is stored as context only. Requires `Idempotency-Key`: the same key and body replays the original response (`Idempotency-Replayed: true`).
 
@@ -6878,6 +7029,7 @@ paths:
       tags:
         - Attendance
       summary: End the open break
+      operationId: endBreak
       description: |-
         The server clock is authoritative; `clientTime` is stored as context only. Requires `Idempotency-Key`: the same key and body replays the original response (`Idempotency-Replayed: true`).
 
@@ -6952,6 +7104,7 @@ paths:
       tags:
         - Attendance
       summary: List attendance days of employees within the caller’s data scope
+      operationId: listAttendance
       description: "**Permission:** `attendance:read`"
       security:
         - accessCookie: []
@@ -6976,8 +7129,13 @@ paths:
           in: query
         - schema:
             type: string
-            description: 'Sort as "field:asc|desc". Allowed fields: localWorkDate, netWorkSeconds'
-            example: localWorkDate:desc
+            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: localWorkDate, netWorkSeconds'
+            enum:
+              - localWorkDate:asc
+              - localWorkDate:desc
+              - netWorkSeconds:asc
+              - netWorkSeconds:desc
+            default: localWorkDate:desc
           required: false
           name: sort
           in: query
@@ -7082,6 +7240,7 @@ paths:
       tags:
         - Attendance
       summary: Attendance day with sessions, breaks, raw events and corrections
+      operationId: getAttendanceDay
       description: |-
         Readable with `attendance:read` in scope, or when the day is the caller’s own.
 
@@ -7142,6 +7301,7 @@ paths:
       tags:
         - Attendance
       summary: Admin adjustment of an employee’s attendance
+      operationId: createAttendanceAdjustment
       description: |-
         Appends an `ADMIN_ADJUSTMENT` event with before/after values, recalculates the affected day(s) and writes an audit row. Overlap with another session → `409 CONFLICT`; other rule violations → `422`.
 
@@ -7214,6 +7374,7 @@ paths:
       tags:
         - Attendance corrections
       summary: List correction requests
+      operationId: listCorrections
       description: |-
         `scope=mine` (default, `attendance:self`) or `scope=review` (`corrections:review`, within scope).
 
@@ -7321,6 +7482,7 @@ paths:
       tags:
         - Attendance corrections
       summary: Request a correction of own attendance
+      operationId: createCorrection
       description: "**Permission:** `attendance:self`"
       security:
         - accessCookie: []
@@ -7390,6 +7552,7 @@ paths:
       tags:
         - Attendance corrections
       summary: Get a correction request (owner, or reviewer in scope)
+      operationId: getCorrection
       description: "**Permission:** `attendance:self` or `corrections:review`"
       security:
         - accessCookie: []
@@ -7447,6 +7610,7 @@ paths:
       tags:
         - Attendance corrections
       summary: Approve a pending request and apply its change
+      operationId: approveCorrection
       description: |-
         Never one’s own request (`403`). Not PENDING → `409`.
 
@@ -7531,6 +7695,7 @@ paths:
       tags:
         - Attendance corrections
       summary: Reject a pending request (note required)
+      operationId: rejectCorrection
       description: "**Permission:** `corrections:review`"
       security:
         - accessCookie: []
@@ -7606,6 +7771,7 @@ paths:
       tags:
         - Attendance corrections
       summary: Cancel an own pending request
+      operationId: cancelCorrection
       description: "**Permission:** `attendance:self`"
       security:
         - accessCookie: []
@@ -7675,6 +7841,7 @@ paths:
       tags:
         - Dashboard
       summary: Dashboard summary for a date
+      operationId: getDashboardSummary
       description: |-
         Sections are filtered by the caller’s other permissions and data scope: `attendance`, `trend` and `exceptions` need `attendance:read`; `cameras` needs `cameras:read`; `pendingCorrections` needs `corrections:review`; `recentActivity` needs `audit:read`. A section the caller may not see is `null`.
 
@@ -7732,6 +7899,7 @@ paths:
       tags:
         - Reports
       summary: "Attendance report: one row per employee and work date (attended or absent)"
+      operationId: getAttendanceReport
       description: |-
         `from` and `to` are required (inclusive, at most 92 days). `meta.summary` covers every row matching the filters and reconciles with `GET /attendance`. `present` includes late days. Absent = scheduled, no check-in, shift start + grace passed.
 
@@ -7843,6 +8011,7 @@ paths:
       tags:
         - Reports
       summary: "Working-hours report: one row per employee"
+      operationId: getWorkingHoursReport
       description: |-
         `from` and `to` are required (inclusive, at most 92 days).
 
@@ -7954,6 +8123,7 @@ paths:
       tags:
         - Reports
       summary: "Camera health report: one row per camera in the caller’s camera scope"
+      operationId: getCameraHealthReport
       description: |-
         `from` and `to` are required (inclusive, at most 92 days). Requires `reports:view` AND `cameras:read`.
 
@@ -8040,6 +8210,7 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
   /api/v1/reports/exports:
     post:
+      operationId: exportReport
       tags:
         - Reports
       summary: Export a report as CSV
@@ -8111,6 +8282,7 @@ paths:
       tags:
         - Cameras
       summary: List cameras
+      operationId: getCameras
       description: |-
         Cameras visible to the caller (organization-wide grant, site grant or explicit assignment). `connection` is present only on cameras the caller can manage and never contains credentials or the RTSP path.
 
@@ -8138,8 +8310,15 @@ paths:
           in: query
         - schema:
             type: string
-            description: 'Sort as "field:asc|desc". Allowed fields: name, status, createdAt'
-            example: name:asc
+            description: 'Sort as "field:asc|desc" (a bare field name sorts ascending). Allowed fields: name, status, createdAt'
+            enum:
+              - name:asc
+              - name:desc
+              - status:asc
+              - status:desc
+              - createdAt:asc
+              - createdAt:desc
+            default: name:asc
           required: false
           name: sort
           in: query
@@ -8213,6 +8392,7 @@ paths:
       tags:
         - Cameras
       summary: Register a camera
+      operationId: postCameras
       description: |-
         Created with status `PENDING`; the gateway path is provisioned asynchronously. The host must resolve only to addresses inside `CAMERA_ALLOWED_CIDRS`, otherwise `422` with `details[0].code = "TARGET_NOT_ALLOWED"`. The RTSP path and credentials are write-only.
 
@@ -8279,6 +8459,7 @@ paths:
       tags:
         - Cameras
       summary: Get a camera
+      operationId: getCamerasByCameraId
       description: |-
         Camera scope applies: a camera outside the caller’s scope for this permission answers `404`.
 
@@ -8338,6 +8519,7 @@ paths:
       tags:
         - Cameras
       summary: Update, disable or enable a camera
+      operationId: patchCamerasByCameraId
       description: |-
         Camera scope applies: a camera outside the caller’s scope for this permission answers `404`. `status: "DISABLED"` revokes every stream session and removes the gateway path; `status: "PENDING"` re-enables (or re-provisions) it. An omitted `password` keeps the stored one. Changing the connection sets the camera back to `PENDING` until it is re-provisioned.
 
@@ -8415,6 +8597,7 @@ paths:
       tags:
         - Cameras
       summary: Delete a camera
+      operationId: deleteCamerasByCameraId
       description: |-
         Camera scope applies: a camera outside the caller’s scope for this permission answers `404`. Soft delete: revokes stream sessions, removes the gateway path and erases the stored credentials.
 
@@ -8472,6 +8655,7 @@ paths:
       tags:
         - Cameras
       summary: Test the connection to a camera
+      operationId: postCamerasByCameraIdTestConnection
       description: |-
         Camera scope applies: a camera outside the caller’s scope for this permission answers `404`. Pulls the stream briefly through the media gateway and reports a code. Can take up to ~15 s (clients should allow 20 s). Rate-limited (10/min per user). The result never echoes credentials, hosts or URLs. Supported video codecs: H.264 and VP8; anything else is `UNSUPPORTED_CODEC`.
 
@@ -8544,6 +8728,7 @@ paths:
       tags:
         - Cameras
       summary: Camera health and recent health events
+      operationId: getCamerasByCameraIdHealth
       description: |-
         Camera scope applies: a camera outside the caller’s scope for this permission answers `404`.
 
@@ -8604,6 +8789,7 @@ paths:
       tags:
         - Cameras
       summary: List the users explicitly assigned to a camera
+      operationId: getCamerasByCameraIdAssignments
       description: |-
         Camera scope applies: a camera outside the caller’s scope for this permission answers `404`.
 
@@ -8665,6 +8851,7 @@ paths:
       tags:
         - Cameras
       summary: Replace the users explicitly assigned to a camera
+      operationId: putCamerasByCameraIdAssignments
       description: |-
         Camera scope applies: a camera outside the caller’s scope for this permission answers `404`. Stream sessions of removed users on this camera are revoked.
 
@@ -8745,6 +8932,7 @@ paths:
       tags:
         - Streaming
       summary: Start a live-view session
+      operationId: postCamerasByCameraIdStreamSession
       description: |-
         Camera scope applies: a camera outside the caller’s scope for this permission answers `404`. Returns a short-lived token for the WHEP endpoint of the media gateway (`POST {whepUrl}`, `Authorization: Bearer {token}`, SDP offer with one recvonly video transceiver). The gateway closes the viewer at `expiresAt`; request a new session ~30 s earlier to keep watching. Rate-limited (30/min per user) and audited (`camera.stream_started`). Disabled camera → `409`; streaming disabled or gateway unreachable → `503`.
 
@@ -8829,6 +9017,7 @@ paths:
       tags:
         - Streaming
       summary: End a live-view session
+      operationId: deleteStreamSessionsBySessionId
       description: "Allowed for the session’s owner, or for a caller with `cameras:manage` on its camera (anyone else gets `404`). Revokes the token, kicks the viewer at the media gateway and emits `stream.session_revoked`. Idempotent: an already expired or revoked session also answers `204`."
       security:
         - accessCookie: []
@@ -8883,6 +9072,7 @@ paths:
       tags:
         - Internal
       summary: Media gateway authorization hook
+      operationId: postInternalMediamtxAuth
       description: Called by MediaMTX for every action (not by browsers; must not be routed by the public reverse proxy). Authenticated with HTTP Basic `mediamtx:<MEDIAMTX_AUTH_SHARED_SECRET>`. Answers `200 {"expireAt"}` for a `read` over `webrtc` with a valid, unexpired, unrevoked stream token on exactly that camera path, `200 {}` for the API’s own Control API calls, and **`401` with an empty body** for everything else.
       security: []
       requestBody:

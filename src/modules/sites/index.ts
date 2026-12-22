@@ -16,6 +16,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/sites',
+    operationId: 'listSites',
     tags,
     summary: 'List sites',
     description:
@@ -29,6 +30,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/sites',
+    operationId: 'createSite',
     tags,
     summary: 'Create a site',
     auth: 'session',
@@ -40,6 +42,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/sites/{siteId}',
+    operationId: 'getSite',
     tags,
     summary: 'Get a site',
     auth: 'session',
@@ -50,6 +53,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'patch',
     path: '/sites/{siteId}',
+    operationId: 'updateSite',
     tags,
     summary: 'Update or archive a site',
     auth: 'session',

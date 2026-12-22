@@ -7,16 +7,26 @@ import { checkStreamingGateway } from '../../integrations/streaming/gateway-heal
 
 export const liveResponseSchema = z.object({ status: z.literal('ok') }).openapi('HealthLive');
 
+const dependencyChecks = {
+  redis: z.enum(['ok', 'error', 'disabled']),
+  streaming: z.enum(['ok', 'degraded', 'disabled']),
+};
+
+/** 200: the database answers. Redis and the media gateway are reported, never decisive. */
 export const readyResponseSchema = z
   .object({
-    status: z.enum(['ok', 'unavailable']),
-    checks: z.object({
-      database: z.enum(['ok', 'error']),
-      redis: z.enum(['ok', 'error', 'disabled']),
-      streaming: z.enum(['ok', 'degraded', 'disabled']),
-    }),
+    status: z.literal('ok'),
+    checks: z.object({ database: z.literal('ok'), ...dependencyChecks }),
   })
   .openapi('HealthReady');
+
+/** 503: the database is down. */
+export const unavailableResponseSchema = z
+  .object({
+    status: z.literal('unavailable'),
+    checks: z.object({ database: z.literal('error'), ...dependencyChecks }),
+  })
+  .openapi('HealthUnavailable');
 
 const DATABASE_TIMEOUT_MS = 2_000;
 

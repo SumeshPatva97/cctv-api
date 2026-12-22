@@ -16,6 +16,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/shifts',
+    operationId: 'listShifts',
     tags,
     summary: 'List shifts',
     description: 'Also readable with `employees:read` (shift picker).',
@@ -27,6 +28,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/shifts',
+    operationId: 'createShift',
     tags,
     summary: 'Create a shift',
     description:
@@ -40,6 +42,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/shifts/{shiftId}',
+    operationId: 'getShift',
     tags,
     summary: 'Get a shift',
     auth: 'session',
@@ -50,6 +53,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'patch',
     path: '/shifts/{shiftId}',
+    operationId: 'updateShift',
     tags,
     summary: 'Update, archive or restore a shift',
     auth: 'session',
@@ -61,6 +65,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'delete',
     path: '/shifts/{shiftId}',
+    operationId: 'archiveShift',
     tags,
     summary: 'Archive a shift (409 while it has current or future assignments)',
     auth: 'session',

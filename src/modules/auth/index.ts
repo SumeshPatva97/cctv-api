@@ -20,6 +20,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/auth/csrf',
+    operationId: 'getCsrfToken',
     tags,
     summary: 'Issue the CSRF cookie and return its value',
     auth: 'public',
@@ -28,6 +29,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/auth/login',
+    operationId: 'login',
     tags,
     summary: 'Sign in with e-mail and password',
     description:
@@ -41,6 +43,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/auth/mfa/verify',
+    operationId: 'verifyMfa',
     tags,
     summary: 'Complete an MFA sign-in',
     auth: 'public',
@@ -51,6 +54,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/auth/refresh',
+    operationId: 'refreshSession',
     tags,
     summary: 'Rotate the refresh token and issue a new access cookie',
     description:
@@ -61,6 +65,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/auth/logout',
+    operationId: 'logout',
     tags,
     summary: 'Revoke the current session and clear the cookies',
     auth: 'session',
@@ -69,6 +74,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/auth/me',
+    operationId: 'getMe',
     tags,
     summary: 'Current user, roles and permissions',
     auth: 'session',
@@ -77,6 +83,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/auth/change-password',
+    operationId: 'changePassword',
     tags,
     summary: 'Change the own password (revokes every other session)',
     auth: 'session',
@@ -87,6 +94,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/auth/mfa/setup',
+    operationId: 'setupMfa',
     tags,
     summary: 'Start TOTP enrolment (not enabled until /auth/mfa/enable)',
     auth: 'session',
@@ -96,6 +104,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/auth/mfa/enable',
+    operationId: 'enableMfa',
     tags,
     summary: 'Confirm TOTP enrolment with a code',
     auth: 'session',
@@ -106,6 +115,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/auth/mfa/disable',
+    operationId: 'disableMfa',
     tags,
     summary: 'Disable TOTP (requires password and a current code)',
     auth: 'session',

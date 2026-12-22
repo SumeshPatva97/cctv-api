@@ -33,6 +33,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/attendance/me/today',
+    operationId: 'getMyAttendanceToday',
     tags,
     summary: 'Own current attendance state, live totals and allowed actions',
     auth: 'session',
@@ -42,6 +43,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/attendance/me',
+    operationId: 'listMyAttendance',
     tags,
     summary: 'Own attendance days (default: last 30 days)',
     auth: 'session',
@@ -52,6 +54,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/attendance/me/summary',
+    operationId: 'getMyAttendanceSummary',
     tags,
     summary: 'Own totals for a date range (default: last 30 days, at most 366 days)',
     auth: 'session',
@@ -62,6 +65,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/attendance/check-in',
+    operationId: 'checkIn',
     tags,
     summary: 'Check in (starts a work session)',
     description: actionNote,
@@ -75,6 +79,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/attendance/check-out',
+    operationId: 'checkOut',
     tags,
     summary: 'Check out (ends the open work session; an open break ends at the same instant)',
     description: actionNote,
@@ -88,6 +93,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/attendance/breaks/start',
+    operationId: 'startBreak',
     tags,
     summary: 'Start a break',
     description: actionNote,
@@ -101,6 +107,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/attendance/breaks/end',
+    operationId: 'endBreak',
     tags,
     summary: 'End the open break',
     description: actionNote,
@@ -114,6 +121,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/attendance',
+    operationId: 'listAttendance',
     tags,
     summary: 'List attendance days of employees within the caller’s data scope',
     auth: 'session',
@@ -124,6 +132,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/attendance/{attendanceId}',
+    operationId: 'getAttendanceDay',
     tags,
     summary: 'Attendance day with sessions, breaks, raw events and corrections',
     description: 'Readable with `attendance:read` in scope, or when the day is the caller’s own.',
@@ -135,6 +144,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/attendance/adjustments',
+    operationId: 'createAttendanceAdjustment',
     tags,
     summary: 'Admin adjustment of an employee’s attendance',
     description:
@@ -150,6 +160,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/attendance/corrections',
+    operationId: 'listCorrections',
     tags: correctionTags,
     summary: 'List correction requests',
     description:
@@ -162,6 +173,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/attendance/corrections',
+    operationId: 'createCorrection',
     tags: correctionTags,
     summary: 'Request a correction of own attendance',
     auth: 'session',
@@ -173,6 +185,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/attendance/corrections/{id}',
+    operationId: 'getCorrection',
     tags: correctionTags,
     summary: 'Get a correction request (owner, or reviewer in scope)',
     auth: 'session',
@@ -183,6 +196,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/attendance/corrections/{id}/approve',
+    operationId: 'approveCorrection',
     tags: correctionTags,
     summary: 'Approve a pending request and apply its change',
     description: 'Never one’s own request (`403`). Not PENDING → `409`.',
@@ -195,6 +209,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/attendance/corrections/{id}/reject',
+    operationId: 'rejectCorrection',
     tags: correctionTags,
     summary: 'Reject a pending request (note required)',
     auth: 'session',
@@ -206,6 +221,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/attendance/corrections/{id}/cancel',
+    operationId: 'cancelCorrection',
     tags: correctionTags,
     summary: 'Cancel an own pending request',
     auth: 'session',

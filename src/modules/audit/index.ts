@@ -7,6 +7,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/audit-logs',
+    operationId: 'listAuditLogs',
     tags: ['Audit'],
     summary: 'List audit log entries',
     description:

@@ -3,7 +3,7 @@ import { DateTime } from 'luxon';
 import type { Principal } from '../../common/auth/principal';
 import { prisma } from '../../common/db/prisma';
 import { ValidationError } from '../../common/errors';
-import { paginated, toSkipTake, type PaginatedResponse } from '../../common/validation';
+import { paginated, toJsonObject, toSkipTake, type PaginatedResponse } from '../../common/validation';
 import * as repository from './audit.repository';
 import type { AuditLogRecord } from './audit.repository';
 import type { AuditLogDto, ListAuditLogsQuery } from './audit.schema';
@@ -17,7 +17,7 @@ export function toAuditLogDto(row: AuditLogRecord): AuditLogDto {
     entityType: row.entityType,
     entityId: row.entityId,
     actor: row.actor,
-    metadata: row.metadata ?? null,
+    metadata: toJsonObject(row.metadata),
     requestId: row.requestId,
     ipAddress: row.ipAddress,
     createdAt: row.createdAt.toISOString(),

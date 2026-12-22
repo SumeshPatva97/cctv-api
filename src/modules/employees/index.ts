@@ -19,6 +19,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/employees',
+    operationId: 'listEmployees',
     tags,
     summary: 'List employees within the caller’s data scope',
     auth: 'session',
@@ -29,6 +30,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/employees',
+    operationId: 'createEmployee',
     tags,
     summary: 'Create an employee',
     description: 'The new employee must fall inside the caller’s `employees:manage` scope (403 otherwise).',
@@ -41,6 +43,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/employees/me',
+    operationId: 'getMyEmployee',
     tags,
     summary: 'The caller’s own employee record (404 when the login is not linked to one)',
     auth: 'session',
@@ -50,6 +53,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/employees/{employeeId}',
+    operationId: 'getEmployee',
     tags,
     summary: 'Get an employee (404 outside the caller’s scope)',
     auth: 'session',
@@ -60,6 +64,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'patch',
     path: '/employees/{employeeId}',
+    operationId: 'updateEmployee',
     tags,
     summary: 'Update an employee, its status, or link/unlink its login',
     description: 'Employees are never deleted; set `status`. Nullable fields are cleared with `null`.',
@@ -72,6 +77,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'get',
     path: '/employees/{employeeId}/shift-assignments',
+    operationId: 'listEmployeeShiftAssignments',
     tags,
     summary: 'List the shift assignments of an employee (unpaginated, newest first)',
     description: 'Requires `employees:read` in scope, or the employee is the caller.',
@@ -83,6 +89,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'post',
     path: '/employees/{employeeId}/shift-assignments',
+    operationId: 'createEmployeeShiftAssignment',
     tags,
     summary: 'Assign a shift from a date',
     description:
@@ -96,6 +103,7 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
   registerApiPath(registry, {
     method: 'delete',
     path: '/employees/{employeeId}/shift-assignments/{assignmentId}',
+    operationId: 'deleteEmployeeShiftAssignment',
     tags,
     summary: 'Delete a future-dated assignment (409 when it has already started)',
     auth: 'session',

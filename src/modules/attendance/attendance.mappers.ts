@@ -1,5 +1,6 @@
 import type { Break } from '@prisma/client';
 import { dbDateToIso } from '../../common/utils/dates';
+import { toJsonObject } from '../../common/validation';
 import type { CorrectionRecord, DayRecord, EventRecord, SessionRecord } from './attendance.repository';
 import type {
   AttendanceDayDto,
@@ -88,7 +89,7 @@ export function toEventDto(event: EventRecord): AttendanceEventDto {
     source: event.source,
     actor: event.actor,
     note: event.note,
-    metadata: event.metadata ?? null,
+    metadata: toJsonObject(event.metadata),
   };
 }
 
