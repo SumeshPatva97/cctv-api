@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type RequestHandler } from 'express';
 import { requireAuth, requirePermission } from '../../common/auth/middleware';
 import { cameraTestRateLimiter, streamSessionRateLimiter } from '../../common/middleware/rate-limit';
 import { validate } from '../../common/validation';
@@ -19,6 +19,27 @@ export const camerasRouter = Router();
 
 const params = validate({ params: cameraParamsSchema });
 
+const CONNECTION_FIELDS = ['host', 'port', 'transport', 'rtspPath', 'username', 'password'] as const;
+
+/**
+ * Changing where or how a camera is pulled makes the gateway probe the new target, and the
+ * outcome is readable from `/health` — the same thing `test-connection` does. Such a PATCH
+ * therefore spends the same budget (10 per minute per user), or editing the port would be an
+ * unthrottled way to scan the camera networks.
+ */
+const reconfigureRateLimiter: RequestHandler = (req, res, next) => {
+  const body: unknown = req.body;
+  const touchesConnection =
+    typeof body === 'object' &&
+    body !== null &&
+    CONNECTION_FIELDS.some((field) => (body as Record<string, unknown>)[field] !== undefined);
+  if (!touchesConnection) {
+    next();
+    return;
+  }
+  void cameraTestRateLimiter()(req, res, next);
+};
+
 camerasRouter.get(
   '/',
   requireAuth,
@@ -38,6 +59,7 @@ camerasRouter.patch(
   '/:cameraId',
   requireAuth,
   requirePermission('cameras:manage'),
+  reconfigureRateLimiter,
   validate({ params: cameraParamsSchema, body: updateCameraBodySchema }),
   controller.update,
 );

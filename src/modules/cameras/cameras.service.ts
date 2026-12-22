@@ -303,15 +303,34 @@ export async function updateCamera(
       (body.port !== undefined && body.port !== before.port) ||
       (body.transport !== undefined && body.transport !== before.transport);
 
+    const hostChanged = body.host !== undefined && body.host !== before.host;
     let loginStored: boolean | undefined;
-    if (secretTouched) {
+    let current: CameraSecretConfig | null = null;
+    if (secretTouched || hostChanged) {
       const stored = await repository.findSecret(tx, before.id);
-      let current: CameraSecretConfig | null = null;
       try {
         current = stored ? openCameraSecret(before.id, stored) : null;
       } catch {
         current = null; // unreadable (e.g. key retired): must be replaced completely
       }
+    }
+    // Stored credentials belong to the device they were entered for. Whoever points the camera
+    // at another host must supply the login again (or null for none); otherwise changing `host`
+    // would make the gateway present the stored username and password to an address chosen by
+    // someone who was never able to read them.
+    if (hostChanged && current && hasCredentials(current)) {
+      const missing = (['username', 'password'] as const).filter((field) => body[field] === undefined);
+      if (missing.length > 0) {
+        throw new UnprocessableError(
+          'Enter the camera login again when changing the host',
+          missing.map((field) => ({
+            path: field,
+            message: 'Required when the host changes: the stored login is not sent to another address',
+          })),
+        );
+      }
+    }
+    if (secretTouched) {
       const path = body.rtspPath ?? current?.path;
       if (path === undefined) {
         throw new UnprocessableError('The camera has no stored stream path', [

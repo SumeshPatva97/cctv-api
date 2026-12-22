@@ -78,7 +78,9 @@ const validBody = (siteId: string, overrides: Record<string, unknown> = {}) => (
   ...overrides,
 });
 
-type CameraBody = { data: Record<string, unknown> & { id: string; status: string; connection?: Record<string, unknown> } };
+type CameraBody = {
+  data: Record<string, unknown> & { id: string; status: string; connection?: Record<string, unknown> };
+};
 const errorOf = (response: { body: unknown }) => (response.body as ErrorBody).error;
 
 let restore: (() => void) | null = null;
@@ -157,7 +159,10 @@ describe('create / read / update / delete (streaming disabled — the test defau
     });
     expect(Object.keys(camera.connection!).sort()).toEqual(['hasCredentials', 'host', 'port', 'transport']);
 
-    const row = await prisma.camera.findUniqueOrThrow({ where: { id: camera.id }, include: { secret: true } });
+    const row = await prisma.camera.findUniqueOrThrow({
+      where: { id: camera.id },
+      include: { secret: true },
+    });
     expect(row.streamPath).toMatch(/^cam_[0-9a-f]{32}$/);
     expect(row.createdById).toBe(w.admin.id);
     expect(row.organizationId).toBe(w.org.organization.id);
@@ -188,8 +193,9 @@ describe('create / read / update / delete (streaming disabled — the test defau
   });
 
   it('with STREAMING_ENABLED=false the camera stays PENDING and the gateway is never contacted', async () => {
-    const created = (await admin.post('/api/v1/cameras', validBody(w.siteA.id)).expect(201)).body as CameraBody;
-    await admin.patch(`/api/v1/cameras/${created.data.id}`, { host: '10.9.9.9' }).expect(200);
+    const created = (await admin.post('/api/v1/cameras', validBody(w.siteA.id)).expect(201))
+      .body as CameraBody;
+    await admin.patch(`/api/v1/cameras/${created.data.id}`, { port: 8556, transport: 'UDP' }).expect(200);
     await admin.patch(`/api/v1/cameras/${created.data.id}`, { status: 'DISABLED' }).expect(200);
     await admin.patch(`/api/v1/cameras/${created.data.id}`, { status: 'PENDING' }).expect(200);
     await settle();
@@ -215,10 +221,16 @@ describe('create / read / update / delete (streaming disabled — the test defau
   });
 
   it('updates metadata; an omitted password keeps the stored one, null removes it', async () => {
-    const id = ((await admin.post('/api/v1/cameras', validBody(w.siteA.id)).expect(201)).body as CameraBody).data.id;
+    const id = ((await admin.post('/api/v1/cameras', validBody(w.siteA.id)).expect(201)).body as CameraBody)
+      .data.id;
 
     const renamed = await admin
-      .patch(`/api/v1/cameras/${id}`, { name: 'Lobby 2', location: null, type: 'NVR_CHANNEL', username: 'other-user' })
+      .patch(`/api/v1/cameras/${id}`, {
+        name: 'Lobby 2',
+        location: null,
+        type: 'NVR_CHANNEL',
+        username: 'other-user',
+      })
       .expect(200);
     expect((renamed.body as CameraBody).data).toMatchObject({
       name: 'Lobby 2',
@@ -233,25 +245,40 @@ describe('create / read / update / delete (streaming disabled — the test defau
       password: DEFAULT_CAMERA_SECRET.password,
     });
 
-    const cleared = await admin.patch(`/api/v1/cameras/${id}`, { username: null, password: null }).expect(200);
+    const cleared = await admin
+      .patch(`/api/v1/cameras/${id}`, { username: null, password: null })
+      .expect(200);
     expect((cleared.body as CameraBody).data.connection).toMatchObject({ hasCredentials: false });
     secret = await prisma.cameraSecret.findUniqueOrThrow({ where: { cameraId: id } });
     expect(secret.encryptedConfig.startsWith('c0.')).toBe(true);
-    expect(openCameraSecret(id, secret)).toEqual({ path: DEFAULT_CAMERA_SECRET.path, username: null, password: null });
+    expect(openCameraSecret(id, secret)).toEqual({
+      path: DEFAULT_CAMERA_SECRET.path,
+      username: null,
+      password: null,
+    });
 
-    const moved = await admin.patch(`/api/v1/cameras/${id}`, { rtspPath: '/cam/realmonitor?channel=2' }).expect(200);
+    const moved = await admin
+      .patch(`/api/v1/cameras/${id}`, { rtspPath: '/cam/realmonitor?channel=2' })
+      .expect(200);
     expect(JSON.stringify(moved.body)).not.toContain('realmonitor');
     secret = await prisma.cameraSecret.findUniqueOrThrow({ where: { cameraId: id } });
     expect(openCameraSecret(id, secret).path).toBe('/cam/realmonitor?channel=2');
   });
 
   it('disables and re-enables; every mutation is audited without host, path or credentials', async () => {
-    const id = ((await admin.post('/api/v1/cameras', validBody(w.siteA.id)).expect(201)).body as CameraBody).data.id;
+    const id = ((await admin.post('/api/v1/cameras', validBody(w.siteA.id)).expect(201)).body as CameraBody)
+      .data.id;
     const disabled = await admin.patch(`/api/v1/cameras/${id}`, { status: 'DISABLED' }).expect(200);
     expect((disabled.body as CameraBody).data).toMatchObject({ status: 'DISABLED', canViewLive: false });
     const enabled = await admin.patch(`/api/v1/cameras/${id}`, { status: 'PENDING' }).expect(200);
     expect((enabled.body as CameraBody).data).toMatchObject({ status: 'PENDING', canViewLive: true });
-    await admin.patch(`/api/v1/cameras/${id}`, { host: '10.4.4.4', password: 'another-Pass-9' }).expect(200);
+    await admin
+      .patch(`/api/v1/cameras/${id}`, {
+        host: '10.4.4.4',
+        username: 'another-user',
+        password: 'another-Pass-9',
+      })
+      .expect(200);
     await admin.delete(`/api/v1/cameras/${id}`).expect(204);
 
     const rows = await auditRows(w.org.organization.id);
@@ -267,13 +294,20 @@ describe('create / read / update / delete (streaming disabled — the test defau
     expect(rows[3]!.metadata).toMatchObject({ connectionChanged: true, loginStored: true });
 
     const serialized = JSON.stringify(rows);
-    for (const needle of [...secretNeedles(), 'another-Pass-9', '192.168.10.21', '10.4.4.4']) {
+    for (const needle of [
+      ...secretNeedles(),
+      'another-user',
+      'another-Pass-9',
+      '192.168.10.21',
+      '10.4.4.4',
+    ]) {
       expect(serialized, needle).not.toContain(needle);
     }
   });
 
   it('soft-deletes: gone from the API, row kept, credentials erased', async () => {
-    const id = ((await admin.post('/api/v1/cameras', validBody(w.siteA.id)).expect(201)).body as CameraBody).data.id;
+    const id = ((await admin.post('/api/v1/cameras', validBody(w.siteA.id)).expect(201)).body as CameraBody)
+      .data.id;
     await admin.delete(`/api/v1/cameras/${id}`).expect(204);
 
     expect(errorOf(await admin.get(`/api/v1/cameras/${id}`).expect(404)).code).toBe('NOT_FOUND');
@@ -297,9 +331,9 @@ describe('create / read / update / delete (streaming disabled — the test defau
     await createCamera(orgId, w.siteB.id, { name: 'Deleted', deletedAt: new Date() });
 
     const names = async (query: string) =>
-      ((await admin.get(`/api/v1/cameras${query}`).expect(200)).body as { data: Array<{ name: string }> }).data.map(
-        (camera) => camera.name,
-      );
+      (
+        (await admin.get(`/api/v1/cameras${query}`).expect(200)).body as { data: Array<{ name: string }> }
+      ).data.map((camera) => camera.name);
     expect(await names('')).toEqual(['Alpha gate', 'Bravo dock', 'Charlie hall']);
     expect(await names('?sort=name:desc')).toEqual(['Charlie hall', 'Bravo dock', 'Alpha gate']);
     expect(await names('?status=ONLINE')).toEqual(['Alpha gate', 'Charlie hall']);
@@ -313,7 +347,9 @@ describe('create / read / update / delete (streaming disabled — the test defau
     expect((page.body as { data: unknown[] }).data).toHaveLength(1);
 
     for (const bad of ['?sort=host:asc', '?status=BROKEN', '?siteId=nope', '?pageSize=500']) {
-      expect(errorOf(await admin.get(`/api/v1/cameras${bad}`).expect(400)).code, bad).toBe('VALIDATION_ERROR');
+      expect(errorOf(await admin.get(`/api/v1/cameras${bad}`).expect(400)).code, bad).toBe(
+        'VALIDATION_ERROR',
+      );
     }
   });
 
@@ -344,7 +380,10 @@ describe('create / read / update / delete (streaming disabled — the test defau
     for (const [label, override, path] of cases) {
       const response = await admin.post('/api/v1/cameras', validBody(w.siteA.id, override)).expect(400);
       expect(errorOf(response).code, label).toBe('VALIDATION_ERROR');
-      expect(errorOf(response).details.map((detail) => detail.path), label).toContain(path);
+      expect(
+        errorOf(response).details.map((detail) => detail.path),
+        label,
+      ).toContain(path);
     }
     // Strict bodies: unknown properties, missing required fields, client-chosen status.
     await admin.post('/api/v1/cameras', validBody(w.siteA.id, { streamPath: 'cam_mine' })).expect(400);
@@ -374,7 +413,9 @@ describe('create / read / update / delete (streaming disabled — the test defau
 
     const siteManager = await loginAs(w.siteManager);
     await siteManager.post('/api/v1/cameras', validBody(w.siteA.id)).expect(201);
-    expect(errorOf(await siteManager.post('/api/v1/cameras', validBody(w.siteB.id)).expect(403)).code).toBe('FORBIDDEN');
+    expect(errorOf(await siteManager.post('/api/v1/cameras', validBody(w.siteB.id)).expect(403)).code).toBe(
+      'FORBIDDEN',
+    );
     expect(await prisma.camera.count()).toBe(1);
   });
 });
@@ -437,7 +478,9 @@ describe('SSRF allowlist through the API', () => {
         details: [{ path: 'host', code: 'TARGET_NOT_ALLOWED' }],
       });
       // The answer never says what the name resolved to.
-      expect(JSON.stringify(response.body), host).not.toMatch(/127\.0\.0\.1|169\.254\.169\.254|10\.20\.30\.40/);
+      expect(JSON.stringify(response.body), host).not.toMatch(
+        /127\.0\.0\.1|169\.254\.169\.254|10\.20\.30\.40/,
+      );
     }
     expect(await prisma.camera.count()).toBe(0);
 
@@ -448,7 +491,9 @@ describe('SSRF allowlist through the API', () => {
 
     // The same rule guards PATCH.
     const id = (await prisma.camera.findFirstOrThrow({ where: { host: '192.168.10.21' } })).id;
-    const patched = await admin.patch(`/api/v1/cameras/${id}`, { host: 'rebind.attacker.example' }).expect(422);
+    const patched = await admin
+      .patch(`/api/v1/cameras/${id}`, { host: 'rebind.attacker.example' })
+      .expect(422);
     expect(errorOf(patched).details[0]).toMatchObject({ path: 'host', code: 'TARGET_NOT_ALLOWED' });
     expect((await prisma.camera.findUniqueOrThrow({ where: { id } })).host).toBe('192.168.10.21');
   });
@@ -460,14 +505,19 @@ describe('SSRF allowlist through the API', () => {
     const { gateway } = withStreaming({ hosts });
 
     const id = (
-      (await admin.post('/api/v1/cameras', validBody(w.siteA.id, { host: 'cam-01.corp.example' })).expect(201))
-        .body as CameraBody
+      (
+        await admin
+          .post('/api/v1/cameras', validBody(w.siteA.id, { host: 'cam-01.corp.example' }))
+          .expect(201)
+      ).body as CameraBody
     ).data.id;
     await settle();
 
     const row = await prisma.camera.findUniqueOrThrow({ where: { id } });
     const pushed = gateway.paths.get(row.streamPath)!.input;
-    expect(pushed.sourceUrl).toBe('rtsp://viewer-account:S3cr3t-Camera-Pass%21@10.20.30.40:8554/Streaming/Channels/101');
+    expect(pushed.sourceUrl).toBe(
+      'rtsp://viewer-account:S3cr3t-Camera-Pass%21@10.20.30.40:8554/Streaming/Channels/101',
+    );
     expect(pushed.sourceUrl).not.toContain('corp.example');
     expect(pushed).toMatchObject({ onDemand: true, transport: 'tcp' });
     expect(row.status).toBe('ONLINE');
@@ -479,15 +529,24 @@ describe('SSRF allowlist through the API', () => {
     await settle();
 
     expect(gateway.paths.has(row.streamPath)).toBe(false);
-    expect([...gateway.paths.values()].some((path) => path.input.sourceUrl.includes('127.0.0.1'))).toBe(false);
+    expect([...gateway.paths.values()].some((path) => path.input.sourceUrl.includes('127.0.0.1'))).toBe(
+      false,
+    );
     const after = await prisma.camera.findUniqueOrThrow({ where: { id } });
     expect(after).toMatchObject({ status: 'ERROR', lastHealthStatus: 'ERROR' });
-    const event = await prisma.cameraHealthEvent.findFirstOrThrow({ where: { cameraId: id }, orderBy: { checkedAt: 'desc' } });
+    const event = await prisma.cameraHealthEvent.findFirstOrThrow({
+      where: { cameraId: id },
+      orderBy: { checkedAt: 'desc' },
+    });
     expect(event).toMatchObject({ status: 'ERROR', source: 'GATEWAY' });
     expect(event.details).toMatchObject({ code: 'TARGET_NOT_ALLOWED' });
 
     const test = await admin.post(`/api/v1/cameras/${id}/test-connection`).expect(200);
-    expect((test.body as { data: Record<string, unknown> }).data).toMatchObject({ ok: false, code: 'TARGET_NOT_ALLOWED', status: 'ERROR' });
+    expect((test.body as { data: Record<string, unknown> }).data).toMatchObject({
+      ok: false,
+      code: 'TARGET_NOT_ALLOWED',
+      status: 'ERROR',
+    });
   });
 });
 
@@ -516,11 +575,15 @@ describe('camera scope', () => {
 
     const admin = await list(await loginAs(s.admin));
     expect(admin.map((camera) => camera.name)).toEqual(['A1', 'B1', 'B2']);
-    expect(admin.every((camera) => camera.canViewLive && camera.canManage && camera.connection !== undefined)).toBe(true);
+    expect(
+      admin.every((camera) => camera.canViewLive && camera.canManage && camera.connection !== undefined),
+    ).toBe(true);
 
     const operator = await list(await loginAs(s.operator));
     expect(operator.map((camera) => camera.name)).toEqual(['A1', 'B1', 'B2']);
-    expect(operator.every((camera) => camera.canViewLive && !camera.canManage && camera.connection === undefined)).toBe(true);
+    expect(
+      operator.every((camera) => camera.canViewLive && !camera.canManage && camera.connection === undefined),
+    ).toBe(true);
 
     // Site-limited operator: own site + the explicitly assigned camera of the other site.
     const siteOperator = await list(await loginAs(s.siteOperator));
@@ -530,7 +593,9 @@ describe('camera scope', () => {
     // Read-only auditor: sees everything, may neither watch nor manage.
     const auditor = await list(await loginAs(s.auditor));
     expect(auditor.map((camera) => camera.name)).toEqual(['A1', 'B1', 'B2']);
-    expect(auditor.every((camera) => !camera.canViewLive && !camera.canManage && camera.connection === undefined)).toBe(true);
+    expect(
+      auditor.every((camera) => !camera.canViewLive && !camera.canManage && camera.connection === undefined),
+    ).toBe(true);
 
     // Site-limited manager: manages (and sees the connection of) site A only.
     const siteManager = await list(await loginAs(s.siteManager));
@@ -588,7 +653,9 @@ describe('camera scope', () => {
     for (const path of [`/api/v1/cameras/${s.camB.id}`, `/api/v1/cameras/${s.camB.id}/health`]) {
       expect(errorOf(await siteOperator.get(path).expect(404)).code).toBe('NOT_FOUND');
     }
-    expect(errorOf(await siteOperator.post(`/api/v1/cameras/${s.camB.id}/stream-session`).expect(404)).code).toBe('NOT_FOUND');
+    expect(
+      errorOf(await siteOperator.post(`/api/v1/cameras/${s.camB.id}/stream-session`).expect(404)).code,
+    ).toBe('NOT_FOUND');
 
     const siteManager = await loginAs(s.siteManager);
     await siteManager.patch(`/api/v1/cameras/${s.camA.id}`, { name: 'A1 renamed' }).expect(200);
@@ -630,7 +697,9 @@ describe('camera scope', () => {
       expect(errorOf(response).code).toBe('NOT_FOUND');
     }
     // A foreign user cannot be assigned to one of ours.
-    const cross = await admin.put(`/api/v1/cameras/${s.camA.id}/assignments`, { userIds: [foreignUser.id] }).expect(422);
+    const cross = await admin
+      .put(`/api/v1/cameras/${s.camA.id}/assignments`, { userIds: [foreignUser.id] })
+      .expect(422);
     expect(errorOf(cross).details).toEqual([{ path: 'userIds.0', message: 'User not found' }]);
 
     const untouched = await prisma.camera.findUniqueOrThrow({ where: { id } });
@@ -650,9 +719,9 @@ describe('assignments', () => {
     expect(((await admin.get(url).expect(200)).body as { data: unknown[] }).data).toEqual([]);
 
     const first = await admin.put(url, { userIds: [w.siteOperator.id, w.auditor.id] }).expect(200);
-    expect((first.body as { data: Array<Record<string, string>> }).data.map((entry) => entry.userId).sort()).toEqual(
-      [w.siteOperator.id, w.auditor.id].sort(),
-    );
+    expect(
+      (first.body as { data: Array<Record<string, string>> }).data.map((entry) => entry.userId).sort(),
+    ).toEqual([w.siteOperator.id, w.auditor.id].sort());
     expect(Object.keys((first.body as { data: Array<Record<string, string>> }).data[0]!).sort()).toEqual([
       'email',
       'fullName',
@@ -662,7 +731,9 @@ describe('assignments', () => {
     await siteOperator.get(`/api/v1/cameras/${camB.id}`).expect(200);
 
     const second = await admin.put(url, { userIds: [w.auditor.id] }).expect(200);
-    expect((second.body as { data: Array<{ userId: string }> }).data.map((entry) => entry.userId)).toEqual([w.auditor.id]);
+    expect((second.body as { data: Array<{ userId: string }> }).data.map((entry) => entry.userId)).toEqual([
+      w.auditor.id,
+    ]);
     await siteOperator.get(`/api/v1/cameras/${camB.id}`).expect(404);
 
     // Idempotent replace: no new audit row.
@@ -687,9 +758,17 @@ describe('assignments', () => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 describe('test-connection — every ConnectionTestResult code', () => {
-  type TestResult = { ok: boolean; status: string; code: string; message: string; latencyMs: number | null; checkedAt: string };
+  type TestResult = {
+    ok: boolean;
+    status: string;
+    code: string;
+    message: string;
+    latencyMs: number | null;
+    checkedAt: string;
+  };
   const run = async (client: ApiClient, id: string) =>
-    ((await client.post(`/api/v1/cameras/${id}/test-connection`).expect(200)).body as { data: TestResult }).data;
+    ((await client.post(`/api/v1/cameras/${id}/test-connection`).expect(200)).body as { data: TestResult })
+      .data;
 
   // lastError strings are the ones MediaMTX reports; they contain the camera address on purpose.
   const cases: Array<[string, (gateway: FakeStreamingGateway) => void, Partial<TestResult>]> = [
@@ -701,12 +780,14 @@ describe('test-connection — every ConnectionTestResult code', () => {
     ],
     [
       'AUTH_FAILED',
-      (gateway) => (gateway.behaviour = () => ({ kind: 'error', lastError: 'bad status code: 401 (Unauthorized)' })),
+      (gateway) =>
+        (gateway.behaviour = () => ({ kind: 'error', lastError: 'bad status code: 401 (Unauthorized)' })),
       { ok: false, status: 'ERROR' },
     ],
     [
       'STREAM_NOT_FOUND',
-      (gateway) => (gateway.behaviour = () => ({ kind: 'error', lastError: 'bad status code: 404 (Not Found)' })),
+      (gateway) =>
+        (gateway.behaviour = () => ({ kind: 'error', lastError: 'bad status code: 404 (Not Found)' })),
       { ok: false, status: 'ERROR' },
     ],
     [
@@ -721,11 +802,20 @@ describe('test-connection — every ConnectionTestResult code', () => {
     ],
     [
       'TIMEOUT',
-      (gateway) => (gateway.behaviour = () => ({ kind: 'error', lastError: 'dial tcp 192.168.1.10:554: i/o timeout' })),
+      (gateway) =>
+        (gateway.behaviour = () => ({ kind: 'error', lastError: 'dial tcp 192.168.1.10:554: i/o timeout' })),
       { ok: false, status: 'OFFLINE' },
     ],
-    ['TIMEOUT', (gateway) => (gateway.behaviour = () => ({ kind: 'pending' })), { ok: false, status: 'OFFLINE' }],
-    ['UNKNOWN', (gateway) => (gateway.behaviour = () => ({ kind: 'error', lastError: 'EOF' })), { ok: false, status: 'ERROR' }],
+    [
+      'TIMEOUT',
+      (gateway) => (gateway.behaviour = () => ({ kind: 'pending' })),
+      { ok: false, status: 'OFFLINE' },
+    ],
+    [
+      'UNKNOWN',
+      (gateway) => (gateway.behaviour = () => ({ kind: 'error', lastError: 'EOF' })),
+      { ok: false, status: 'ERROR' },
+    ],
     ['GATEWAY_UNAVAILABLE', (gateway) => (gateway.down = true), { ok: false, status: 'ERROR' }],
   ];
 
@@ -735,7 +825,11 @@ describe('test-connection — every ConnectionTestResult code', () => {
     const camera = await createCameraWithSecret(w.org.organization.id, w.siteA.id, { status: 'ONLINE' });
     arrange(gateway);
 
-    const response = await (await loginAs(w.admin)).post(`/api/v1/cameras/${camera.id}/test-connection`).expect(200);
+    const response = await (
+      await loginAs(w.admin)
+    )
+      .post(`/api/v1/cameras/${camera.id}/test-connection`)
+      .expect(200);
     const result = (response.body as { data: TestResult }).data;
     expect(Object.keys(result).sort()).toEqual(['checkedAt', 'code', 'latencyMs', 'message', 'ok', 'status']);
     expect(result).toMatchObject({ code, ...expected });
@@ -806,7 +900,9 @@ describe('test-connection — every ConnectionTestResult code', () => {
     );
     expect((await run(await loginAs(w.admin), camera.id)).code).toBe('OK');
     expect(new Set(seen)).toEqual(
-      new Set(['udp false rtsp://ad%20min:p%40ss%3Aw%2Frd%231@10.7.7.7:8554/cam/realmonitor?channel=1&subtype=0']),
+      new Set([
+        'udp false rtsp://ad%20min:p%40ss%3Aw%2Frd%231@10.7.7.7:8554/cam/realmonitor?channel=1&subtype=0',
+      ]),
     );
   });
 
@@ -814,7 +910,11 @@ describe('test-connection — every ConnectionTestResult code', () => {
     const w = await world();
     withStreaming();
     const camera = await createCamera(w.org.organization.id, w.siteA.id); // kernel factory: no secret row
-    expect(await run(await loginAs(w.admin), camera.id)).toMatchObject({ ok: false, code: 'UNKNOWN', status: 'ERROR' });
+    expect(await run(await loginAs(w.admin), camera.id)).toMatchObject({
+      ok: false,
+      code: 'UNKNOWN',
+      status: 'ERROR',
+    });
   });
 
   it('is rate-limited to 10 per minute per user', async () => {
@@ -831,6 +931,50 @@ describe('test-connection — every ConnectionTestResult code', () => {
     // Another user has their own budget.
     const second = await createUserWithRole(w.org, 'ADMIN');
     await (await loginAs(second)).post(`/api/v1/cameras/${camera.id}/test-connection`).expect(200);
+  });
+
+  it('a PATCH that changes the connection spends the same budget (it makes the gateway probe too); other edits never do', async () => {
+    const w = await world();
+    const { gateway } = withStreaming();
+    const camera = await createCameraWithSecret(w.org.organization.id, w.siteA.id);
+    const admin = await loginAs(w.admin);
+    const url = `/api/v1/cameras/${camera.id}`;
+    const probes = () =>
+      gateway.callsOf('paths.replace').filter((name) => name.startsWith('test_')).length;
+
+    // Renaming is not a probe: more than ten in a row are fine and use up nothing.
+    for (let n = 0; n < 12; n += 1) await admin.patch(url, { name: `Renamed ${n}` }).expect(200);
+
+    // Six explicit tests + four reconfigurations = the ten of this minute.
+    for (let n = 0; n < 6; n += 1) await admin.post(`${url}/test-connection`).expect(200);
+    for (let n = 0; n < 4; n += 1) {
+      await admin.patch(url, { port: 8000 + n }).expect(200);
+      await settle();
+    }
+    const probesAllowed = probes();
+
+    const limited = await admin.patch(url, { port: 9000 }).expect(429);
+    expect(errorOf(limited).code).toBe('RATE_LIMITED');
+    expect(limited.headers['retry-after']).toBeDefined();
+    await admin.patch(url, { transport: 'UDP' }).expect(429);
+    await admin.patch(url, { name: 'Both at once', password: 'another-one' }).expect(429);
+    await admin.post(`${url}/test-connection`).expect(429);
+    await settle();
+    // Nothing of the refused requests was applied or probed.
+    expect(await prisma.camera.findUniqueOrThrow({ where: { id: camera.id } })).toMatchObject({
+      port: 8003,
+      transport: 'TCP',
+      name: 'Renamed 11',
+    });
+    expect(probes()).toBe(probesAllowed);
+
+    // Still possible while limited: metadata, disabling, enabling.
+    await admin.patch(url, { location: 'Dock 4' }).expect(200);
+    await admin.patch(url, { status: 'DISABLED' }).expect(200);
+    await admin.patch(url, { status: 'PENDING' }).expect(200);
+    // Another user has their own budget.
+    const second = await loginAs(await createUserWithRole(w.org, 'ADMIN'));
+    await second.patch(url, { port: 9001 }).expect(200);
   });
 });
 
@@ -856,12 +1000,18 @@ describe('health endpoint', () => {
         details:
           index === 23
             ? { unexpected: true }
-            : { code: index % 2 === 0 ? 'OK' : 'TIMEOUT', message: 'm', ...(index % 2 === 0 ? { latencyMs: 120 } : {}) },
+            : {
+                code: index % 2 === 0 ? 'OK' : 'TIMEOUT',
+                message: 'm',
+                ...(index % 2 === 0 ? { latencyMs: 120 } : {}),
+              },
       })),
     });
 
     const response = await (await loginAs(w.auditor)).get(`/api/v1/cameras/${camera.id}/health`).expect(200);
-    const health = (response.body as { data: { recent: Array<Record<string, unknown>> } & Record<string, unknown> }).data;
+    const health = (
+      response.body as { data: { recent: Array<Record<string, unknown>> } & Record<string, unknown> }
+    ).data;
     expect(health).toMatchObject({
       cameraId: camera.id,
       status: 'OFFLINE',
@@ -890,7 +1040,8 @@ describe('lifecycle with a gateway', () => {
     const emitted = vi.spyOn(realtime, 'emitToRoom');
     const admin = await loginAs(w.admin);
 
-    const created = (await admin.post('/api/v1/cameras', validBody(w.siteA.id)).expect(201)).body as CameraBody;
+    const created = (await admin.post('/api/v1/cameras', validBody(w.siteA.id)).expect(201))
+      .body as CameraBody;
     expect(created.data.status).toBe('PENDING'); // provisioning never delays the response
     await settle();
 
@@ -903,14 +1054,21 @@ describe('lifecycle with a gateway', () => {
       transport: 'tcp',
       onDemand: true,
     });
-    const rooms_ = [rooms.camerasAll(w.org.organization.id), rooms.camerasSite(w.org.organization.id, w.siteA.id)];
+    const rooms_ = [
+      rooms.camerasAll(w.org.organization.id),
+      rooms.camerasSite(w.org.organization.id, w.siteA.id),
+    ];
     expect(emitted.mock.calls.filter(([, event]) => event === 'camera.status_changed')).toEqual([
       [rooms_, 'camera.status_changed', { cameraId: row.id, status: 'PENDING' }],
       [rooms_, 'camera.status_changed', { cameraId: row.id, status: 'CONFIGURING' }],
       [rooms_, 'camera.status_changed', { cameraId: row.id, status: 'ONLINE' }],
     ]);
     expect(emitted.mock.calls.filter(([, event]) => event === 'camera.health_changed')).toEqual([
-      [rooms_, 'camera.health_changed', { cameraId: row.id, lastHealthStatus: 'ONLINE', checkedAt: row.lastHealthCheckAt!.toISOString() }],
+      [
+        rooms_,
+        'camera.health_changed',
+        { cameraId: row.id, lastHealthStatus: 'ONLINE', checkedAt: row.lastHealthCheckAt!.toISOString() },
+      ],
     ]);
 
     // New password → the source changes → PENDING → pushed again with the new credentials.
@@ -941,15 +1099,100 @@ describe('lifecycle with a gateway', () => {
     expect(gateway.paths.size).toBe(0);
   });
 
+  it('the stored login is never sent to another host: changing `host` needs the login again', async () => {
+    const w = await world();
+    const { gateway } = withStreaming();
+    const pulled: URL[] = [];
+    gateway.behaviour = (sourceUrl) => {
+      pulled.push(new URL(sourceUrl));
+      return { kind: 'available', tracks: ['H264'] };
+    };
+    // A site-scoped manager: may reconfigure the camera, was never able to read its password.
+    const manager = await loginAs(w.siteManager);
+    const id = ((await manager.post('/api/v1/cameras', validBody(w.siteA.id)).expect(201)).body as CameraBody)
+      .data.id;
+    await settle();
+    const url = `/api/v1/cameras/${id}`;
+    const stored = () => prisma.cameraSecret.findUniqueOrThrow({ where: { cameraId: id } });
+    const sealedBefore = (await stored()).encryptedConfig;
+    const pushesBefore = gateway.callsOf('paths.replace').length;
+    pulled.length = 0;
+
+    // Host only → refused, and both fields are named so the form can ask for them.
+    const refused = await manager.patch(url, { host: '10.66.6.6' }).expect(422);
+    expect(errorOf(refused)).toMatchObject({
+      code: 'UNPROCESSABLE',
+      details: [{ path: 'username' }, { path: 'password' }],
+    });
+    // Half a login is not enough either: the stored half would still travel.
+    const half = await manager.patch(url, { host: '10.66.6.6', password: 'guess' }).expect(422);
+    expect(errorOf(half).details).toMatchObject([{ path: 'username' }]);
+    expect(
+      errorOf(await manager.patch(url, { host: '10.66.6.6', username: 'guess' }).expect(422)).details,
+    ).toMatchObject([{ path: 'password' }]);
+    await settle();
+    // Nothing happened: same row, same secret, no push, no pull, nothing audited as an update.
+    expect((await prisma.camera.findUniqueOrThrow({ where: { id } })).host).toBe('192.168.10.21');
+    expect((await stored()).encryptedConfig).toBe(sealedBefore);
+    expect(gateway.callsOf('paths.replace')).toHaveLength(pushesBefore);
+    expect(pulled).toEqual([]);
+    expect(await auditRows(w.org.organization.id, 'camera.updated')).toHaveLength(0);
+    expect(JSON.stringify([refused.body, half.body])).not.toContain('S3cr3t');
+
+    // The same device on another port or transport keeps its login (that is not a new target).
+    await manager.patch(url, { port: 8555, transport: 'UDP' }).expect(200);
+    await settle();
+    expect(pulled.length).toBeGreaterThan(0);
+    for (const source of pulled) {
+      expect(`${source.hostname}:${source.port}`).toBe('192.168.10.21:8555');
+      expect(source.username).toBe(DEFAULT_CAMERA_SECRET.username);
+    }
+    pulled.length = 0;
+
+    // With a login in the request the host changes, and only that login goes to the new address.
+    await manager.patch(url, { host: '10.66.6.6', username: 'new-user', password: 'new-pass' }).expect(200);
+    await settle();
+    expect(pulled.length).toBeGreaterThan(0);
+    for (const source of pulled) {
+      expect([source.hostname, source.username, source.password]).toEqual([
+        '10.66.6.6',
+        'new-user',
+        'new-pass',
+      ]);
+    }
+    expect(pulled.join(' ')).not.toContain('S3cr3t');
+    expect(pulled.join(' ')).not.toContain(DEFAULT_CAMERA_SECRET.username);
+    pulled.length = 0;
+
+    // "This device has no login" is a complete answer too…
+    await manager.patch(url, { host: '10.66.6.7', username: null, password: null }).expect(200);
+    await settle();
+    expect(pulled.map((source) => [source.hostname, source.username, source.password])).toContainEqual([
+      '10.66.6.7',
+      '',
+      '',
+    ]);
+    expect(pulled.join(' ')).not.toContain('new-pass');
+    // …and a camera without a stored login moves freely; sending the unchanged host is not a change.
+    await manager.patch(url, { host: '10.66.6.8' }).expect(200);
+    await manager.patch(url, { host: '10.66.6.8', name: 'Same place' }).expect(200);
+    await settle();
+    const audits = await auditRows(w.org.organization.id, 'camera.updated');
+    expect(JSON.stringify(audits)).not.toMatch(/10\.66\.6\.|new-pass|new-user/);
+  });
+
   it('a gateway outage never fails the request: the camera stays PENDING until it can be pushed', async () => {
     const w = await world();
     const { gateway } = withStreaming();
     gateway.down = true;
     const admin = await loginAs(w.admin);
 
-    const created = (await admin.post('/api/v1/cameras', validBody(w.siteA.id)).expect(201)).body as CameraBody;
+    const created = (await admin.post('/api/v1/cameras', validBody(w.siteA.id)).expect(201))
+      .body as CameraBody;
     await settle();
-    expect((await prisma.camera.findUniqueOrThrow({ where: { id: created.data.id } })).status).toBe('PENDING');
+    expect((await prisma.camera.findUniqueOrThrow({ where: { id: created.data.id } })).status).toBe(
+      'PENDING',
+    );
     await admin.patch(`/api/v1/cameras/${created.data.id}`, { status: 'DISABLED' }).expect(200);
     await admin.delete(`/api/v1/cameras/${created.data.id}`).expect(204);
     await settle();
@@ -961,7 +1204,8 @@ describe('lifecycle with a gateway', () => {
     const { gateway } = withStreaming();
     gateway.behaviour = () => ({ kind: 'error', lastError: 'bad status code: 401 (Unauthorized)' });
     const admin = await loginAs(w.admin);
-    const id = ((await admin.post('/api/v1/cameras', validBody(w.siteA.id)).expect(201)).body as CameraBody).data.id;
+    const id = ((await admin.post('/api/v1/cameras', validBody(w.siteA.id)).expect(201)).body as CameraBody)
+      .data.id;
     await settle();
     expect(await prisma.camera.findUniqueOrThrow({ where: { id } })).toMatchObject({
       status: 'ERROR',
@@ -997,14 +1241,23 @@ describe('secrets never leave the server', () => {
       return response;
     };
 
-    const created = (await keep(admin.post('/api/v1/cameras', validBody(w.siteA.id)).expect(201))).body as CameraBody;
+    const created = (await keep(admin.post('/api/v1/cameras', validBody(w.siteA.id)).expect(201)))
+      .body as CameraBody;
     const id = created.data.id;
     await settle();
     await keep(admin.get('/api/v1/cameras').expect(200));
     await keep(admin.get(`/api/v1/cameras/${id}`).expect(200));
     await keep(operator.get('/api/v1/cameras').expect(200));
     await keep(operator.get(`/api/v1/cameras/${id}`).expect(200));
-    await keep(admin.patch(`/api/v1/cameras/${id}`, { username: 'second-account', password: 'Second-Pass-77', rtspPath: '/h264/ch1/main' }).expect(200));
+    await keep(
+      admin
+        .patch(`/api/v1/cameras/${id}`, {
+          username: 'second-account',
+          password: 'Second-Pass-77',
+          rtspPath: '/h264/ch1/main',
+        })
+        .expect(200),
+    );
     await settle();
     await keep(admin.post(`/api/v1/cameras/${id}/test-connection`).expect(200));
     await keep(admin.get(`/api/v1/cameras/${id}/health`).expect(200));
@@ -1015,7 +1268,9 @@ describe('secrets never leave the server', () => {
     await keep(operator.post(`/api/v1/cameras/${id}/stream-session`).expect(201));
     // Failure paths: a rejected push and an outage, both in the background.
     gateway.rejectUpserts = true;
-    await keep(admin.patch(`/api/v1/cameras/${id}`, { host: '192.168.10.22' }).expect(200));
+    // (A host change without the login is refused — and that answer must not leak anything either.)
+    await keep(admin.patch(`/api/v1/cameras/${id}`, { host: '192.168.10.22' }).expect(422));
+    await keep(admin.patch(`/api/v1/cameras/${id}`, { port: 8556 }).expect(200));
     await settle();
     gateway.rejectUpserts = false;
     gateway.down = true;
@@ -1037,7 +1292,9 @@ describe('secrets never leave the server', () => {
       'dial tcp',
     ];
     const serializeLogs = JSON.stringify(logged, (_key, value: unknown) =>
-      value instanceof Error ? { name: value.name, message: value.message, stack: value.stack, cause: String(value.cause) } : value,
+      value instanceof Error
+        ? { name: value.name, message: value.message, stack: value.stack, cause: String(value.cause) }
+        : value,
     );
     const surfaces: Record<string, string> = {
       responses: JSON.stringify(bodies),
@@ -1047,7 +1304,8 @@ describe('secrets never leave the server', () => {
       logs: serializeLogs,
     };
     for (const [surface, text] of Object.entries(surfaces)) {
-      for (const needle of needles) expect(text, `${surface} must not contain ${needle}`).not.toContain(needle);
+      for (const needle of needles)
+        expect(text, `${surface} must not contain ${needle}`).not.toContain(needle);
     }
     // Something was actually exercised on each surface.
     expect(logged.length).toBeGreaterThan(0);

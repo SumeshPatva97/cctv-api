@@ -67,13 +67,18 @@ function registerOpenApi(registry: OpenAPIRegistry): void {
     summary: 'Update, disable or enable a camera',
     description:
       `${scopeNote} \`status: "DISABLED"\` revokes every stream session and removes the gateway path; ` +
-      '`status: "PENDING"` re-enables (or re-provisions) it. An omitted `password` keeps the stored one. ' +
-      'Changing the connection sets the camera back to `PENDING` until it is re-provisioned.',
+      '`status: "PENDING"` re-enables (or re-provisions) it. An omitted `password` keeps the stored one — ' +
+      'except when `host` changes on a camera with a stored login: then `username` and `password` are required ' +
+      '(a value, or `null` for none), otherwise `422` with both fields in `details`; the stored login is never ' +
+      'sent to another address. Changing the connection sets the camera back to `PENDING` until it is ' +
+      're-provisioned, and a request that carries any connection field (`host`, `port`, `transport`, `rtspPath`, ' +
+      '`username`, `password`) counts against the connection-test rate limit (10/min per user, shared with ' +
+      '`test-connection`).',
     auth: 'session',
     permission: 'cameras:manage',
     request: { params: cameraParamsSchema, body: updateCameraBodySchema },
     response: { status: 200, data: cameraSchema },
-    errors: ['UNPROCESSABLE'],
+    errors: ['UNPROCESSABLE', 'RATE_LIMITED'],
   });
   registerApiPath(registry, {
     method: 'delete',
