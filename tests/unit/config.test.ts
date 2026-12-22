@@ -24,6 +24,7 @@ function prodEnv(overrides: Record<string, string | undefined> = {}): NodeJS.Pro
     AUTH_ACCESS_SECRET: secret(),
     AUTH_REFRESH_SECRET: secret(),
     COOKIE_SECURE: 'true',
+    TRUST_PROXY: '1',
     ...overrides,
   });
 }
@@ -253,6 +254,16 @@ describe('production safety', () => {
   ])('refuses to boot with %s', (_label, overrides, message) => {
     expect(() => loadConfig(prodEnv(overrides))).toThrow(ConfigError);
     expect(problemsOf(prodEnv(overrides)).join('\n')).toMatch(message);
+  });
+
+  it('refuses to boot until TRUST_PROXY is decided', () => {
+    for (const value of [undefined, '', '  ']) {
+      expect(problemsOf(prodEnv({ TRUST_PROXY: value })).join('\n')).toMatch(
+        /TRUST_PROXY: must be set explicitly/,
+      );
+    }
+    expect(loadConfig(prodEnv({ TRUST_PROXY: 'false' })).TRUST_PROXY).toBe(false);
+    expect(loadConfig(devEnv({ TRUST_PROXY: undefined })).TRUST_PROXY).toBe(false);
   });
 
   it('refuses to boot with the values of .env.example', () => {

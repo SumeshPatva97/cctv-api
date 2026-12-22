@@ -300,6 +300,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     if (!values.COOKIE_SECURE) {
       problems.push('COOKIE_SECURE: must be true in production');
     }
+    // Behind a reverse proxy the default (false) makes every client share the proxy's address:
+    // one per-IP rate-limit bucket for everybody and the proxy in audit rows. Make it a decision.
+    if (env.TRUST_PROXY === undefined || env.TRUST_PROXY.trim() === '') {
+      problems.push(
+        'TRUST_PROXY: must be set explicitly in production ("1" behind one reverse proxy, "false" when the API is exposed directly)',
+      );
+    }
     for (const [version, key] of keys) {
       if (isWeakKey(key)) {
         problems.push(`ENCRYPTION_KEY_V${version}: placeholder/weak key is not allowed in production`);

@@ -232,6 +232,7 @@ function productionEnv(overrides: Record<string, string>): NodeJS.ProcessEnv {
     AUTH_ACCESS_SECRET: secret(),
     AUTH_REFRESH_SECRET: secret(),
     COOKIE_SECURE: 'true',
+    TRUST_PROXY: '1',
     ENCRYPTION_KEY_V1: key(),
     STREAMING_ENABLED: 'true',
     MEDIAMTX_AUTH_SHARED_SECRET: secret(),

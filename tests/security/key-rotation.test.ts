@@ -31,6 +31,7 @@ const baseEnv = (overrides: Record<string, string | undefined>): NodeJS.ProcessE
   AUTH_ACCESS_SECRET: secret(),
   AUTH_REFRESH_SECRET: secret(),
   COOKIE_SECURE: 'true',
+  TRUST_PROXY: '1',
   ...overrides,
 });
 
