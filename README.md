@@ -95,6 +95,14 @@ creates only the permission catalog, the system roles and one super admin with
 is created with `enforceMfaForPrivilegedRoles=true`: after changing the password the super admin
 must enrol TOTP (`/auth/mfa/setup` → `/auth/mfa/enable`) before anything outside `/auth` opens.
 
+## Operations
+
+Runbooks for the production stack in `deploy/` (written from the configuration, not yet
+rehearsed on a real host): [Deployment](docs/ops/DEPLOYMENT.md) ·
+[Backup and restore](docs/ops/BACKUP-RESTORE.md) · [Rollback](docs/ops/ROLLBACK.md) ·
+[Monitoring](docs/ops/MONITORING.md) · [Secrets rotation](docs/ops/SECRETS-ROTATION.md) ·
+[Incident response](docs/ops/INCIDENT-RESPONSE.md) · [Security policy](SECURITY.md)
+
 ## Architecture
 
 ```
