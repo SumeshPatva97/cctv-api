@@ -231,7 +231,10 @@ export async function seedBootstrap(
       data: {
         name: env.BOOTSTRAP_ORGANIZATION_NAME?.trim() || 'Organization',
         timezone: env.BOOTSTRAP_ORGANIZATION_TIMEZONE?.trim() || 'UTC',
-        settings: { ...DEFAULT_ORGANIZATION_SETTINGS },
+        // A production organization starts with the second factor mandatory for privileged
+        // roles: the bootstrap super admin must enrol (after changing the password) before
+        // anything outside /auth opens. A super admin can relax it in the settings later.
+        settings: { ...DEFAULT_ORGANIZATION_SETTINGS, enforceMfaForPrivilegedRoles: true },
       },
     }));
   const roles = await ensureSystemRoles(prisma, organization.id);

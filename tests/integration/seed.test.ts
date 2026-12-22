@@ -212,6 +212,8 @@ describe('prisma/seed.ts — production', () => {
       organization: { name: 'Example Org' },
     });
     expect(admin.userRoles).toMatchObject([{ siteId: null, role: { key: 'SUPER_ADMIN' } }]);
+    // A production organization starts with the second factor mandatory for privileged roles.
+    expect(admin.organization.settings).toMatchObject({ enforceMfaForPrivilegedRoles: true });
     expect(await verifyPassword(admin.passwordHash, 'A-Real-Bootstrap-Secret-9')).toBe(true);
     expect(await prisma.user.count({ where: { email: { endsWith: '@demo.local' } } })).toBe(0);
 

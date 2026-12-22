@@ -221,6 +221,26 @@ describe('production safety', () => {
       { ENCRYPTION_KEY_V1: Buffer.alloc(32).toString('base64') },
       /ENCRYPTION_KEY_V1: placeholder\/weak key/,
     ],
+    [
+      'text used as the encryption key',
+      { ENCRYPTION_KEY_V1: Buffer.from('0123456789abcdef0123456789abcdef').toString('base64') },
+      /ENCRYPTION_KEY_V1: placeholder\/weak key/,
+    ],
+    [
+      'a passphrase used as the encryption key',
+      { ENCRYPTION_KEY_V1: Buffer.from('Correct horse battery staple 42!').toString('base64') },
+      /ENCRYPTION_KEY_V1: placeholder\/weak key/,
+    ],
+    [
+      'a short repeating pattern as the encryption key',
+      { ENCRYPTION_KEY_V1: Buffer.from('deadbeef'.repeat(8), 'hex').toString('base64') },
+      /ENCRYPTION_KEY_V1: placeholder\/weak key/,
+    ],
+    [
+      'a weak key in a later key version',
+      { ENCRYPTION_KEY_V2: Buffer.alloc(32, 0xff).toString('base64') },
+      /ENCRYPTION_KEY_V2: placeholder\/weak key/,
+    ],
     ['a plain-http origin', { APP_ORIGIN: 'http://app.example.com' }, /APP_ORIGIN: .* must use https/],
     [
       'a placeholder MediaMTX secret when streaming is on',
@@ -246,6 +266,12 @@ describe('production safety', () => {
       }),
     );
     expect(problems).toHaveLength(5);
+  });
+
+  it('accepts generated encryption keys', () => {
+    for (let attempt = 0; attempt < 200; attempt += 1) {
+      expect(() => loadConfig(prodEnv({ ENCRYPTION_KEY_V1: key() }))).not.toThrow();
+    }
   });
 
   it('the same weak settings are tolerated outside production', () => {

@@ -91,7 +91,9 @@ ALLOW_PRODUCTION_SEED=bootstrap BOOTSTRAP_ADMIN_EMAIL=… BOOTSTRAP_ADMIN_PASSWO
 
 With `NODE_ENV=production` the seed refuses to run unless `ALLOW_PRODUCTION_SEED=bootstrap`, and then
 creates only the permission catalog, the system roles and one super admin with
-`mustChangePassword=true` (never demo data, never the development password).
+`mustChangePassword=true` (never demo data, never the development password). A new organization
+is created with `enforceMfaForPrivilegedRoles=true`: after changing the password the super admin
+must enrol TOTP (`/auth/mfa/setup` → `/auth/mfa/enable`) before anything outside `/auth` opens.
 
 ## Architecture
 
@@ -308,7 +310,8 @@ rooms.attendanceAll(orgId); // org:{orgId}:attendance:all        organization-wi
 rooms.attendanceSite(orgId, siteId); // org:{orgId}:site:{siteId}:attendance
 rooms.camerasAll(orgId); // org:{orgId}:cameras:all           organization-wide cameras:read
 rooms.camerasSite(orgId, siteId); // org:{orgId}:site:{siteId}:cameras
-rooms.correctionsReview(orgId); // org:{orgId}:corrections:review
+rooms.correctionsReview(orgId); // org:{orgId}:corrections:review   organization-wide corrections:review (ORGANIZATION scope)
+rooms.correctionsReviewSite(orgId, siteId); // org:{orgId}:site:{siteId}:corrections:review
 ```
 
 Sockets authenticate with the `cctv_at` cookie; rooms are assigned by the server from the principal
