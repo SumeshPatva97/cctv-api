@@ -1,8 +1,15 @@
 import type { Prisma } from '@prisma/client';
 import { audit } from '../../common/audit/audit';
+import { DATA_SCOPED_PERMISSIONS } from '../../common/auth/permissions';
 import type { Principal } from '../../common/auth/principal';
 import { isUniqueViolation, prisma, type DbClient } from '../../common/db/prisma';
-import { ConflictError, NotFoundError, UnprocessableError, type ErrorDetail } from '../../common/errors';
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  UnprocessableError,
+  type ErrorDetail,
+} from '../../common/errors';
 import { paginated, toSkipTake, type PaginatedResponse } from '../../common/validation';
 import type {
   CreateDepartmentBody,
@@ -70,6 +77,31 @@ async function assertReferences(
   if (details.length > 0) throw new UnprocessableError('One or more references are invalid', details);
 }
 
+/**
+ * TEAM scope includes the members of departments the caller manages, so choosing a department's
+ * manager is a way to widen one's own scope. A caller may appoint their own employee record only
+ * when that gives them nothing new: every data permission they hold at TEAM scope is also held
+ * through an organization-wide ORGANIZATION-scope grant.
+ */
+function assertNoSelfAppointment(principal: Principal, managerEmployeeId: string | null | undefined): void {
+  if (!managerEmployeeId || managerEmployeeId !== principal.employeeId) return;
+  const everywhere = new Set(
+    principal.grants
+      .filter((grant) => grant.dataScope === 'ORGANIZATION' && grant.siteId === null)
+      .flatMap((grant) => grant.permissions),
+  );
+  const widens = principal.grants
+    .filter((grant) => grant.dataScope === 'TEAM')
+    .some((grant) =>
+      grant.permissions.some((key) => DATA_SCOPED_PERMISSIONS.has(key) && !everywhere.has(key)),
+    );
+  if (widens) {
+    throw new ForbiddenError(
+      'You cannot appoint yourself as the manager of a department; ask another administrator',
+    );
+  }
+}
+
 export async function listDepartments(
   principal: Principal,
   query: ListDepartmentsQuery,
@@ -116,6 +148,7 @@ export async function createDepartment(
   principal: Principal,
   body: CreateDepartmentBody,
 ): Promise<DepartmentDto> {
+  assertNoSelfAppointment(principal, body.managerEmployeeId);
   await assertReferences(prisma, principal.organizationId, body);
   try {
     return await prisma.$transaction(async (tx) => {
@@ -156,6 +189,9 @@ export async function updateDepartment(
     return await prisma.$transaction(async (tx) => {
       const before = await load(tx, principal, departmentId);
       await assertReferences(tx, principal.organizationId, body);
+      if (body.managerEmployeeId !== before.managerEmployeeId) {
+        assertNoSelfAppointment(principal, body.managerEmployeeId);
+      }
       if (body.status === 'ARCHIVED' && before.status !== 'ARCHIVED' && before._count.employees > 0) {
         throw activeEmployeesConflict();
       }

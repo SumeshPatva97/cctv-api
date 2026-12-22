@@ -27,10 +27,8 @@ import {
 /**
  * Security review — authorization kernel: privilege ceiling of `users:manage` / `roles:manage`,
  * mass assignment and MFA enforcement (fork A; ids match docs/ops/SECURITY-REVIEW.md).
- * See kernel-auth.test.ts for the meaning of `finding(...)` (open findings only; fixed ones are
- * ordinary tests in the "fixed findings (regression)" block).
+ * Fixed findings are ordinary tests in the "fixed findings (regression)" blocks.
  */
-const finding = process.env.SECURITY_FINDINGS === '1' ? it : it.skip;
 
 const errorCode = (response: { body: unknown }) => (response.body as Partial<ErrorBody>).error?.code;
 
@@ -318,38 +316,53 @@ describe('fixed findings (regression): authorization kernel', () => {
   });
 });
 
-describe('open findings: authorization kernel', () => {
-  finding(
-    'D-04 departments:manage cannot be used to appoint oneself department manager and widen the own TEAM scope',
-    async () => {
-      const org = await createOrganization();
-      // A team lead who may also maintain the department list: data permissions at TEAM scope.
-      const teamLeadRole = await createRole(org.organization.id, {
-        dataScope: 'TEAM',
-        permissions: ['employees:read', 'attendance:read', 'departments:read', 'departments:manage'],
-      });
-      const teamLead = await createUser(org.organization.id, { grants: [{ roleId: teamLeadRole.id }] });
-      const ownRecord = await createEmployee(org.organization.id, { userId: teamLead.id });
-      const department = await createDepartment(org.organization.id);
-      const stranger = await createEmployee(org.organization.id, { departmentId: department.id });
-      const client = await loginAs(teamLead);
-      const strangerPath = `/api/v1/employees/${stranger.id}`;
+describe('fixed findings (regression): department manager appointment', () => {
+  it('D-04 departments:manage cannot be used to appoint oneself department manager and widen the own TEAM scope', async () => {
+    const org = await createOrganization();
+    // A team lead who may also maintain the department list: data permissions at TEAM scope.
+    const teamLeadRole = await createRole(org.organization.id, {
+      dataScope: 'TEAM',
+      permissions: ['employees:read', 'attendance:read', 'departments:read', 'departments:manage'],
+    });
+    const teamLead = await createUser(org.organization.id, { grants: [{ roleId: teamLeadRole.id }] });
+    const ownRecord = await createEmployee(org.organization.id, { userId: teamLead.id });
+    const department = await createDepartment(org.organization.id);
+    const stranger = await createEmployee(org.organization.id, { departmentId: department.id });
+    const client = await loginAs(teamLead);
+    const strangerPath = `/api/v1/employees/${stranger.id}`;
 
-      await client.get(strangerPath).expect(404); // not a report, not in a department the caller manages
+    await client.get(strangerPath).expect(404); // not a report, not in a department the caller manages
 
-      // TEAM scope includes "members of departments the caller manages", and departments:manage
-      // decides who manages a department — including the caller's own employee record.
-      const appoint = await client.patch(`/api/v1/departments/${department.id}`, {
-        managerEmployeeId: ownRecord.id,
-      });
-      const afterwards = await client.get(strangerPath);
+    // TEAM scope includes "members of departments the caller manages", and departments:manage
+    // decides who manages a department — including the caller's own employee record.
+    const appoint = await client.patch(`/api/v1/departments/${department.id}`, {
+      managerEmployeeId: ownRecord.id,
+    });
+    const afterwards = await client.get(strangerPath);
 
-      // Secure behaviour: the self-appointment is refused, or it does not widen the caller's scope.
-      expect({ appoint: appoint.status, strangerVisible: afterwards.status === 200 }).not.toEqual({
-        appoint: 200,
-        strangerVisible: true,
-      });
-      expect(afterwards.status).toBe(404);
-    },
-  );
+    // Secure behaviour: the self-appointment is refused, or it does not widen the caller's scope.
+    expect({ appoint: appoint.status, strangerVisible: afterwards.status === 200 }).not.toEqual({
+      appoint: 200,
+      strangerVisible: true,
+    });
+    expect(appoint.status).toBe(403);
+    expect(afterwards.status).toBe(404);
+  });
+
+  it('D-04 an administrator who already sees every employee may head a department', async () => {
+    const org = await createOrganization();
+    const adminRole = await createRole(org.organization.id, {
+      dataScope: 'ORGANIZATION',
+      permissions: ['employees:read', 'attendance:read', 'departments:read', 'departments:manage'],
+    });
+    const admin = await createUser(org.organization.id, { grants: [{ roleId: adminRole.id }] });
+    const ownRecord = await createEmployee(org.organization.id, { userId: admin.id });
+    const department = await createDepartment(org.organization.id);
+    const client = await loginAs(admin);
+
+    const appoint = await client.patch(`/api/v1/departments/${department.id}`, {
+      managerEmployeeId: ownRecord.id,
+    });
+    expect(appoint.status).toBe(200);
+  });
 });
