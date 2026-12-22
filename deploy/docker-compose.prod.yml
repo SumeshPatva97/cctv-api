@@ -37,7 +37,7 @@ x-hardening: &hardening
 services:
   # ── API ────────────────────────────────────────────────────────────────────
   # Run exactly ONE replica: the Socket.IO hub and the "access changed" events are in-process
-  # (no Redis adapter yet — see docs/ops/SECURITY-REVIEW.md, SR-07). Redis already shares the
+  # (no Redis adapter yet — see docs/ops/SECURITY-REVIEW.md, residual risks). Redis already shares the
   # rate-limit counters, so the remaining work for horizontal scaling is in the application.
   api:
     <<: *hardening

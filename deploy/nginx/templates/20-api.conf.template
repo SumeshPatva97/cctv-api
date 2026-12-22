@@ -89,7 +89,7 @@ server {
     }
 
     # ── Expensive reads (reports, exports, dashboard): no per-user limit in the API yet ─────
-    # (SECURITY-REVIEW SR-24). The runtime database role also has statement_timeout = 30 s.
+    # The runtime database role also has statement_timeout = 30 s.
     location ~ ^/api/v1/(reports|dashboard)/ {
         limit_req zone=api_heavy burst=20 nodelay;
         include /etc/nginx/snippets/proxy-headers.conf;

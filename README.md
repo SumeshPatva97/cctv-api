@@ -10,11 +10,11 @@ feature.
 
 ## Status
 
-| Area                                                                                                                                             | State                                           |
-| ------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- |
-| Foundation: config, errors, validation, logging, CSRF/CORS, rate limits, idempotency, audit, crypto, realtime hub, health, OpenAPI, test harness | done (Phase A)                                  |
-| Identity: `/auth/*`, `/organization`, `/sites`, `/users`, `/roles`, `/permissions`, `/audit-logs`                                                | done (Phase A)                                  |
-| `departments`, `employees`, `shifts`, `attendance`, `dashboard`, `reports`, `cameras`, `streaming`                                               | registered placeholders → `501 NOT_IMPLEMENTED` |
+| Area                                                                                                                                             | State          |
+| ------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
+| Foundation: config, errors, validation, logging, CSRF/CORS, rate limits, idempotency, audit, crypto, realtime hub, health, OpenAPI, test harness | done (Phase A) |
+| Identity: `/auth/*`, `/organization`, `/sites`, `/users`, `/roles`, `/permissions`, `/audit-logs`                                                | done (Phase A) |
+| `departments`, `employees`, `shifts`, `attendance`, `dashboard`, `reports`, `cameras`, `streaming`                                               | done           |
 
 ## Quick start (Windows / PowerShell)
 
@@ -68,8 +68,8 @@ docker compose --profile mediamtx up -d   # MediaMTX with docker/mediamtx/mediam
 docker build -t cctv-api:dev .            # production image (multi-stage, non-root, healthcheck)
 ```
 
-> The Dockerfile and docker-compose.yml were written without Docker available on the authoring
-> machine: the image tags were checked to exist, but **neither file has been built or run yet**.
+> The Dockerfile and compose files were written without Docker available on the authoring machine.
+> They are built and booted only in CI (`.github/workflows/ci.yml`, stack smoke), never locally.
 
 ## Configuration
 

@@ -167,8 +167,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
 
-      # Fails closed on any high/critical advisory in the production tree. Known open
-      # advisories and why they are not upgraded yet: docs/ops/SECURITY-REVIEW.md → "Dependencies".
+      # Fails closed on any high/critical advisory in the production tree.
       - name: Audit production dependencies
         run: |
           set +e

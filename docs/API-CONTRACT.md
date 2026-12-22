@@ -22,7 +22,7 @@ No-content success: HTTP 204.
 Error (every non-2xx):
 
 ```json
-{ "error": { "code": "VALIDATION_ERROR", "message": "Request validation failed", "requestId": "req_…", "details": [ { "path": "email", "message": "Invalid email" } ] } }
+{ "error": { "code": "VALIDATION_ERROR", "message": "Request validation failed", "requestId": "req_…", "details": [ { "path": "email", "message": "Invalid email address" } ] } }
 ```
 
 | HTTP | code | When |
@@ -373,6 +373,9 @@ No credentials, RTSP URLs, video or personal data beyond the above are ever sent
 - `Role.isPrivileged` is always `true` for a role holding any `*:manage` permission, whatever was sent; MFA enforcement follows the effective value.
 - A caller cannot change the employee link of their own login: `PATCH /users/:self { employeeId }` and `PATCH /employees/:id { userId }` involving the caller's own login → `403 FORBIDDEN` (another administrator must do it).
 - TEAM scope of a caller whose own employee record is `TERMINATED` shrinks to that record only.
+- A caller cannot appoint their own employee record as a department's manager (`POST /departments`, `PATCH /departments/:departmentId`) when that would widen their own TEAM scope → `403 FORBIDDEN`. Callers who already hold their TEAM-scoped data permissions organization-wide are unaffected.
+- `details[].message` is human-readable text for developers and logs; its exact wording is not part of the contract (it changed with the validation library upgrade, e.g. a missing field reads `Invalid input: expected string, received undefined`). Clients must key on `code` and `details[].path` — the one fixed text is `Must be unique`.
+- Format rules tightened by the validation library upgrade: UUIDs must be RFC-valid (version and variant bits), ISO timestamps need seconds and either `Z` or a `±hh:mm` offset, numbers must be finite.
 - Refresh tokens: re-use of **any** superseded refresh token (beyond a 10 s grace for the immediately preceding one) → `401 SESSION_REVOKED` and the session is revoked. A TOTP code and an `mfaToken` are each accepted once at login. Unknown e-mail addresses are counted and locked exactly like real accounts (no account enumeration).
 - Dates and timestamps must lie in `1900-01-01 … 2999-12-31`, otherwise `400 VALIDATION_ERROR`.
 - `sort` exists only on sites, users, roles, departments, employees, shifts, attendance, cameras and audit-logs. Unknown **query** parameters are ignored (bodies stay strict).
