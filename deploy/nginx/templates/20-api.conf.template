@@ -76,8 +76,9 @@ server {
     }
 
     # ── Credential endpoints: tight per-address limit in front of the API's own limiter ─────
-    # 2 r/s with a burst of 60 lets a whole office sign in at shift start from one NAT address,
-    # and still caps password guessing at 120/min per address before the API's lockout.
+    # 1 r/s with a burst of 60 lets a whole office sign in at shift start from one NAT address,
+    # and still caps password guessing at 60/min per address (after the first burst), in front
+    # of the API's own per-address limit and per-account lockout.
     location ~ ^/api/v1/auth/(login|mfa/verify|refresh|change-password)$ {
         limit_req zone=api_auth burst=60 nodelay;
         include /etc/nginx/snippets/proxy-headers.conf;

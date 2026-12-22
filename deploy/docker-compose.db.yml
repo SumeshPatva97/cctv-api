@@ -15,7 +15,9 @@
 # ─────────────────────────────────────────────────────────────────────────────
 services:
   postgres:
-    image: postgres:18.7-alpine3.24@sha256:35e905948140421ac0f2eb620a4c387d3d9de12d20e6654f14917dbd2851e0df
+    # Debian variant on purpose: glibc locales (en_US.utf8 collation, as in CI and on managed
+    # services). The Alpine variant only offers the C collation (byte-order sorting of names).
+    image: postgres:18.7-trixie@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
     restart: unless-stopped
     # Runs as the image's postgres user from the start (no root, no chown at boot).
     user: postgres
@@ -24,7 +26,7 @@ services:
     security_opt: ['no-new-privileges:true']
     tmpfs:
       - /tmp
-      - /var/run/postgresql:uid=70,gid=70,mode=0775
+      - /var/run/postgresql:uid=999,gid=999,mode=0775
     environment:
       POSTGRES_USER: cctv_admin
       POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD}
