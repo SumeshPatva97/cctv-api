@@ -380,6 +380,12 @@ No credentials, RTSP URLs, video or personal data beyond the above are ever sent
 - Adjustments/corrections: `endedAt <= startedAt` with both values in the body → `400`; against a stored value → `422`. Cancelling someone else's correction → `403`.
 - Reports: `status=PRESENT` also returns `IN_PROGRESS` rows; `status` is ignored by `/reports/working-hours`; `meta.summary.present` includes late days. Nullable report fields: `departmentName`, `shiftName`, `firstCheckInAt`, `lastCheckOutAt`; camera-health `uptimePercent`, `lastHealthCheckAt`, `lastOnlineAt` (null when there were no checks).
 - Audit log rows: `entityId`, `requestId`, `ipAddress` are nullable; `metadata` is an object or `null`.
+- `GET /attendance/me`, `GET /attendance/corrections` and the reports have no `sort` (fixed order, newest first). `POST /reports/exports` is a body, so unknown filter keys there are a `400`.
+- A uniqueness `409 CONFLICT` carries the explanation in `message`; `details[].message` is `Must be unique`.
+- `/audit-logs`: `action`, `entityType`, `entityId` match exactly; `q` is a case-insensitive "contains" over action, entity type, entity id, request id, actor name and actor e-mail.
+- Editing a role's permissions applies to its holders' next request and does not revoke their sessions (changing a **user's** grants does).
+- Self-service endpoints answer `403` (`/employees/me`: `404`) when the account has no employee record.
+- Employee `email` is not unique (it is contact data; the login e-mail on the user is).
 - `correction.updated` reaches the requester, organization-wide reviewers (organization room), site reviewers (site room) and TEAM reviewers individually — never a reviewer who could not open the correction.
 - `reset-password` / `reset-mfa` on yourself → `409 CONFLICT` (use the account security flow).
 - IDs inside a request body (role, site, employee, department, shift, user…) that are unknown or belong to another tenant → `422 UNPROCESSABLE` with `details[].path`. IDs in the URL path → `404`.
