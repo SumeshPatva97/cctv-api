@@ -5,7 +5,9 @@ import { verifyPassword } from '../../src/common/auth/password';
 import { ApiClient, type ErrorBody } from '../helpers/api';
 import { prisma } from '../helpers/db';
 
-const DEV_ENV = { NODE_ENV: 'development' } as NodeJS.ProcessEnv;
+// The identity part of the seed is under test here; the attendance history (which takes a few
+// seconds to generate) is covered by seed.workforce.test.ts.
+const DEV_ENV = { NODE_ENV: 'development', SEED_ATTENDANCE_DAYS: '0' } as NodeJS.ProcessEnv;
 
 async function snapshot() {
   const [organizations, sites, roles, permissions, rolePermissions, users, userRoles, employees] =
@@ -126,7 +128,7 @@ describe('prisma/seed.ts — development', () => {
       permissions: 25,
       users: 6,
       userRoles: 6,
-      employees: 3,
+      employees: 14,
     });
 
     const restored = await prisma.user.findUniqueOrThrow({ where: { email: 'superadmin@demo.local' } });

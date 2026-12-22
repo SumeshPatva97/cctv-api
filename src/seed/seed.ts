@@ -270,5 +270,9 @@ export async function runSeed(
     await seedBootstrap(prisma, env, log);
     return;
   }
-  await seedDevelopment(prisma, log);
+  const organization = await seedDevelopment(prisma, log);
+  // Lazy import: the workforce seed runs the attendance engine, which loads the application
+  // configuration — something the production bootstrap above must not depend on.
+  const { seedWorkforce } = await import('./workforce.seed');
+  await seedWorkforce(prisma, organization, log, env);
 }
