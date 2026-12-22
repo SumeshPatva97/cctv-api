@@ -11,7 +11,7 @@ name: cctv-crm
 
 services:
   postgres:
-    image: postgres:18.1-alpine
+    image: postgres:18.7-alpine
     restart: unless-stopped
     environment:
       POSTGRES_USER: app
