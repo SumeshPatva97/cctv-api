@@ -1,5 +1,6 @@
 import { authenticator } from 'otplib';
 import { audit } from '../../common/audit/audit';
+import { userAccessEvents } from '../../common/auth/access-events';
 import { authenticateSession, type AuthContext } from '../../common/auth/authenticate';
 import * as ephemeral from '../../common/auth/ephemeral';
 import { hashPassword, verifyDummyPassword, verifyPassword } from '../../common/auth/password';
@@ -372,7 +373,10 @@ async function revokeAfterReuse(session: {
     }
     return done;
   });
-  if (revoked) realtime.disconnectSession(session.id);
+  if (revoked) {
+    realtime.disconnectSession(session.id);
+    await userAccessEvents.emit({ userId: session.userId, reason: 'signed_out', sessionId: session.id });
+  }
   throw new SessionRevokedError();
 }
 
@@ -406,6 +410,8 @@ export async function logout(session: { id: string; userId: string; organization
     }
   });
   realtime.disconnectSession(session.id);
+  // Whatever else was handed out to this login session ends with it (live-view stream sessions).
+  await userAccessEvents.emit({ userId: session.userId, reason: 'signed_out', sessionId: session.id });
 }
 
 export async function changePassword(auth: AuthContext, body: ChangePasswordBody): Promise<void> {
@@ -438,7 +444,10 @@ export async function changePassword(auth: AuthContext, body: ChangePasswordBody
     });
     return revoked;
   });
-  for (const sessionId of revokedSessionIds) realtime.disconnectSession(sessionId);
+  for (const sessionId of revokedSessionIds) {
+    realtime.disconnectSession(sessionId);
+    await userAccessEvents.emit({ userId: user.id, reason: 'signed_out', sessionId });
+  }
 }
 
 export async function mfaSetup(auth: AuthContext): Promise<{ otpauthUrl: string; secret: string }> {

@@ -6,12 +6,14 @@ import { logger } from '../../src/common/logger';
 import { overrideStreaming } from '../../src/integrations/streaming/runtime';
 import {
   STREAM_SESSION_RETENTION_MS,
+  forgetStreamSessionIssuers,
   sweepStreamSessions,
 } from '../../src/modules/streaming/stream-sessions.service';
 import { realtime } from '../../src/realtime';
 import { type ApiClient, type ErrorBody, app, loginAs } from '../helpers/api';
 import { auditRows, prisma } from '../helpers/db';
 import {
+  TEST_PASSWORD,
   createOrganization,
   createRole,
   createSite,
@@ -719,6 +721,73 @@ describe('revocation', () => {
     expect((await prisma.streamSession.findUniqueOrThrow({ where: { id: second.sessionId } })).revokedReason).toBe('password_reset');
     expect(w.gateway.callsOf('sessions.kick')).toEqual([firstViewer.id, secondViewer.id]);
     expect(w.gateway.sessions).toEqual([]);
+  });
+
+  it('signing out ends the stream sessions of THAT login session: hook closed, viewer kicked, event emitted', async () => {
+    const w = await world();
+    const laptop = await loginAs(w.operator);
+    const phone = await loginAs(w.operator);
+    const onLaptop = await start(laptop, w.camA.id);
+    const onPhone = await start(phone, w.camA.id);
+    const laptopViewer = viewerOf(w, onLaptop, w.camA);
+    const phoneViewer = viewerOf(w, onPhone, w.camA);
+    await hook(whepRead(onLaptop, w.camA)).expect(200);
+    const emitted = vi.spyOn(realtime, 'emitToUser');
+
+    await laptop.post('/api/v1/auth/logout').expect(204);
+    await settle();
+
+    // The token minted by the ended login session is dead, and its viewer is gone…
+    await expectDenied(whepRead(onLaptop, w.camA));
+    const ended = await prisma.streamSession.findUniqueOrThrow({ where: { id: onLaptop.sessionId } });
+    expect(ended.revokedAt).toBeInstanceOf(Date);
+    expect(ended.revokedReason).toBe('signed_out');
+    expect(w.gateway.callsOf('sessions.kick')).toEqual([laptopViewer.id]);
+    expect(revokedEvents(emitted)).toEqual([
+      { userId: w.operator.id, sessionId: onLaptop.sessionId, cameraId: w.camA.id, reason: 'signed_out' },
+    ]);
+    // …while the same user's other device, still signed in, keeps watching.
+    await hook(whepRead(onPhone, w.camA)).expect(200);
+    expect((await prisma.streamSession.findUniqueOrThrow({ where: { id: onPhone.sessionId } })).revokedAt).toBeNull();
+    expect(w.gateway.sessions.map((session) => session.id)).toEqual([phoneViewer.id]);
+  });
+
+  it('changing the password signs the other devices out, and their stream sessions end with them', async () => {
+    const w = await world();
+    const laptop = await loginAs(w.operator);
+    const phone = await loginAs(w.operator);
+    const onLaptop = await start(laptop, w.camA.id);
+    const onPhone = await start(phone, w.camA.id);
+
+    await phone
+      .post('/api/v1/auth/change-password', { currentPassword: TEST_PASSWORD, newPassword: 'A-brand-new-Passw0rd!' })
+      .expect(204);
+    await settle();
+
+    await expectDenied(whepRead(onLaptop, w.camA));
+    expect((await prisma.streamSession.findUniqueOrThrow({ where: { id: onLaptop.sessionId } })).revokedReason).toBe('signed_out');
+    await hook(whepRead(onPhone, w.camA)).expect(200);
+  });
+
+  it('sign-out fails closed when the issuing login session is unknown (after a restart, or another instance)', async () => {
+    const w = await world();
+    const laptop = await loginAs(w.operator);
+    const phone = await loginAs(w.operator);
+    const someoneElse = await start(await loginAs(w.admin), w.camA.id);
+    const onLaptop = await start(laptop, w.camA.id);
+    const onPhone = await start(phone, w.camA.id);
+    forgetStreamSessionIssuers(); // what a process that did not issue them knows: nothing
+
+    await laptop.post('/api/v1/auth/logout').expect(204);
+    await settle();
+
+    // Both of the user's sessions end — never fewer than the one that had to.
+    await expectDenied(whepRead(onLaptop, w.camA));
+    await expectDenied(whepRead(onPhone, w.camA));
+    // Other users are not affected, and the device that is still signed in just asks again.
+    await hook(whepRead(someoneElse, w.camA)).expect(200);
+    const again = await start(phone, w.camA.id);
+    await hook(whepRead(again, w.camA)).expect(200);
   });
 
   it('an unreachable gateway does not fail or delay the revocation; the sweep kicks the leftover later', async () => {

@@ -33,6 +33,7 @@ import { gatewayAuthBodySchema, type StreamSessionDto } from './streaming.schema
  *              without storing gateway session ids (there is no column for them).
  *   sweep      Marks expired rows, deletes old ones, and kicks any gateway viewer that no live
  *              stream session accounts for (safety net for races and missed kicks).
+ *   sign-out   A stream session ends with the login session that asked for it (`issuedBy`).
  */
 
 /** Rows are kept this long after expiry (the audit log keeps `camera.stream_started` forever). */
@@ -51,11 +52,34 @@ export type StreamRevocationReason =
   | 'user_disabled'
   | 'permissions_changed'
   | 'sessions_revoked'
-  | 'password_reset';
+  | 'password_reset'
+  | 'signed_out';
 
 export type RevokedStreamSession = { id: string; cameraId: string; userId: string; streamPath: string };
 
 const sidOf = (query: string): string | null => new URLSearchParams(query).get('sid');
+
+/**
+ * Which login session asked for which stream session, so that signing out ends exactly the
+ * streams of that login session. `stream_sessions` has no column for it (docs/STREAMING.md §17),
+ * so the link is kept in this process, for as long as the stream session can live.
+ *
+ * It fails closed: a stream session whose issuer is not known here (issued before a restart,
+ * or by another API instance) is ended by ANY sign-out of its user — the viewer on a device
+ * that is still signed in simply asks for a new one.
+ */
+const issuedBy = new Map<string, { loginSessionId: string; expiresAt: number }>();
+
+function rememberIssuer(streamSessionId: string, loginSessionId: string, expiresAt: Date): void {
+  const now = Date.now();
+  for (const [id, entry] of issuedBy) if (entry.expiresAt <= now) issuedBy.delete(id);
+  issuedBy.set(streamSessionId, { loginSessionId, expiresAt: expiresAt.getTime() });
+}
+
+/** Test helper: behave like a freshly started process (no issuer is known). */
+export function forgetStreamSessionIssuers(): void {
+  issuedBy.clear();
+}
 
 // ───────────────────────── issue ─────────────────────────
 
@@ -104,6 +128,8 @@ export async function issueStreamSession(principal: Principal, cameraId: string)
       metadata: { streamSessionId: id, expiresAt },
     });
   });
+
+  rememberIssuer(id, principal.sessionId, expiresAt);
 
   return {
     sessionId: id,
@@ -214,7 +240,8 @@ export async function revokeStreamSessionById(principal: Principal, sessionId: s
 
 /**
  * Reaction to `userAccessEvents`: a disabled user, an admin-forced sign-out or a password reset
- * ends all of the user's stream sessions; a role change ends those the user may no longer watch.
+ * ends all of the user's stream sessions; a role change ends those the user may no longer watch;
+ * the end of one login session (sign-out) ends the stream sessions that login session asked for.
  */
 export async function handleUserAccessChange(change: UserAccessChange): Promise<void> {
   const now = new Date();
@@ -231,6 +258,17 @@ export async function handleUserAccessChange(change: UserAccessChange): Promise<
       : change.reason === 'password_reset'
         ? 'password_reset'
         : 'sessions_revoked';
+
+  if (change.reason === 'signed_out') {
+    reason = 'signed_out';
+    const ended = change.sessionId;
+    if (ended !== undefined) {
+      revokeIds = revokeIds.filter((id) => {
+        const issuer = issuedBy.get(id)?.loginSessionId;
+        return issuer === undefined || issuer === ended;
+      });
+    }
+  }
 
   if (change.reason === 'roles_changed' || change.reason === 'role_updated') {
     reason = 'permissions_changed';

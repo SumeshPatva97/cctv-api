@@ -15,9 +15,20 @@ import { logger } from '../logger';
  */
 
 export type UserAccessChangeReason =
-  'user_disabled' | 'roles_changed' | 'role_updated' | 'sessions_revoked' | 'password_reset';
+  | 'user_disabled'
+  | 'roles_changed'
+  | 'role_updated'
+  | 'sessions_revoked'
+  | 'password_reset'
+  /** ONE login session ended (sign-out, password change elsewhere, refresh-token reuse). */
+  | 'signed_out';
 
-export type UserAccessChange = { userId: string; reason: UserAccessChangeReason };
+export type UserAccessChange = {
+  userId: string;
+  reason: UserAccessChangeReason;
+  /** With `signed_out`: the login session that ended. The user's other sessions live on. */
+  sessionId?: string;
+};
 
 type Listener = (change: UserAccessChange) => void | Promise<void>;
 
