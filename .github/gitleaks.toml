@@ -1,0 +1,23 @@
+# gitleaks configuration (used by the "Secret scan" job: GITLEAKS_CONFIG=.github/gitleaks.toml).
+# Requires gitleaks >= 8.25 ([[allowlists]] with targetRules); the workflow pins the version.
+#
+# Every default rule stays active. The allowlists below only silence the GENERIC high-entropy
+# rule in two places where its findings were reviewed and are not secrets:
+#   * test code: throwaway passwords, keys and idempotency keys of the test fixtures;
+#   * the committed example env files, which hold placeholders only (checked by CI as well).
+# A provider-specific finding (cloud key, private key, token with a known prefix) is still
+# reported everywhere, tests included. Never add a real secret here — rotate it instead.
+title = "cctv-crm gitleaks configuration"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "test fixtures (generic rule only)"
+targetRules = ["generic-api-key"]
+paths = ['''^tests/''', '''\.test\.tsx?$''']
+
+[[allowlists]]
+description = "example env files hold placeholders only (generic rule only)"
+targetRules = ["generic-api-key"]
+paths = ['''(^|/)\.env(\.[a-z]+)*\.example$''']

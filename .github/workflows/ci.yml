@@ -200,6 +200,9 @@ jobs:
         uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Narrow, reviewed allowlist (test fixtures, placeholder-only example env files).
+          GITLEAKS_CONFIG: .github/gitleaks.toml
+          GITLEAKS_VERSION: 8.30.1
           GITLEAKS_ENABLE_COMMENTS: 'false'
           GITLEAKS_ENABLE_UPLOAD_ARTIFACT: 'false'
 
@@ -259,8 +262,10 @@ jobs:
             echo "::error title=Unexpected files in the runtime image::see job log"
             exit 1
           fi
-          if docker run --rm --entrypoint sh cctv-api:ci -c 'test -d /app/node_modules/typescript || test -d /app/node_modules/vitest || test -d /app/node_modules/eslint'; then
-            echo "::error title=Development dependencies in the runtime image::typescript/vitest/eslint found"
+          # (typescript is present on purpose: npm keeps it as an optional peer of the prisma CLI.)
+          dev=$(docker run --rm --entrypoint sh cctv-api:ci -c 'cd /app/node_modules && ls -d vitest eslint tsx supertest prettier typescript-eslint 2>/dev/null' | tr '\n' ' ')
+          if [ -n "$dev" ]; then
+            echo "::error title=Development dependencies in the runtime image::$dev"
             exit 1
           fi
           docker history --no-trunc --format '{{.CreatedBy}}' cctv-api:ci > /tmp/history.txt
@@ -270,6 +275,7 @@ jobs:
           fi
 
       - name: Image refuses to boot with missing production secrets
+        if: ${{ !cancelled() }}
         run: |
           if docker run --rm --read-only -e NODE_ENV=production cctv-api:ci; then
             echo "::error title=Image started without production configuration::exit code 0"
@@ -277,6 +283,7 @@ jobs:
           fi
 
       - name: Scan image (trivy, CRITICAL and HIGH with a fix available)
+        if: ${{ !cancelled() }}
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
           image-ref: cctv-api:ci
@@ -289,7 +296,9 @@ jobs:
       # Two gates so that the step conclusions tell the findings apart: the base image / OS
       # layer, and the npm tree (the latter repeats what "Audit production dependencies" gates).
       - name: 'Gate: OS packages of the image'
+        if: ${{ !cancelled() }}
         run: |
+          test -s trivy.json
           jq -r '.Results[]? | select(.Class == "os-pkgs") | .Vulnerabilities[]? | "\(.VulnerabilityID) \(.PkgName) \(.InstalledVersion) -> \(.FixedVersion) [\(.Severity)]"' trivy.json | sort -u > os.txt
           cat os.txt
           if [ -s os.txt ]; then
