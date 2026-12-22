@@ -338,6 +338,13 @@ Input validation: `host` is a hostname or IP literal (no scheme, credentials, pa
 
 Target validation (SSRF): `host` must resolve only to addresses inside `CAMERA_ALLOWED_CIDRS` (server config); loopback, link-local, metadata and unlisted ranges are rejected with `422` / `TARGET_NOT_ALLOWED`. Resolution is re-checked whenever the gateway path is (re)provisioned.
 
+Clarifications from the real-gateway verification:
+- `PATCH /cameras/:cameraId`: when `host` changes on a camera with stored credentials, `username` and `password` are required in the same request (a value or `null`); otherwise `422 UNPROCESSABLE` with `details` paths `username`, `password`. A stored login is never sent to a new host.
+- A `PATCH` carrying any of `host`, `port`, `transport`, `rtspPath`, `username`, `password` counts against the connection-test limit (10/min per user, shared with `test-connection`) → `429 RATE_LIMITED`.
+- `Camera.canViewLive` is `false` while the camera is `DISABLED`.
+- `stream.session_revoked.reason` includes `signed_out`: sign-out, password change and refresh-token re-use end that login session's stream sessions.
+- Production configuration: `CAMERA_ALLOWED_CIDRS` may not contain a `/0` entry; `MEDIAMTX_WEBRTC_PUBLIC_URL` must be https unless it is a loopback address; `TRUST_PROXY` must be set explicitly.
+
 Audio: the web client never requests audio, and cameras must have audio disabled at the device (the pinned gateway version cannot strip audio per path). Nothing is recorded.
 
 Internal (not under `/api/v1`, not reachable through the public reverse proxy): `POST /internal/mediamtx/auth` — called by the gateway with HTTP Basic `mediamtx:<MEDIAMTX_AUTH_SHARED_SECRET>`; no cookies/CSRF. Body is the MediaMTX auth payload (`ip, user, password, token, action, path, protocol, id, query`). Answers `200 { "expireAt": "<RFC 3339>" }` to allow a `read` over `webrtc` for a valid, unexpired, unrevoked token on exactly that path, `200` for the API's own Control-API calls, and `401` with an empty body for everything else.
