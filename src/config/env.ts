@@ -206,9 +206,18 @@ const PLACEHOLDER_PATTERN =
   /replace|change[-_ ]?me|changeme|placeholder|example|secret-manager|dev-only|insecure/i;
 const MIN_PRODUCTION_SECRET_LENGTH = 32;
 
+const MIN_DISTINCT_KEY_BYTES = 16;
+
+/**
+ * A key that was typed rather than generated: one repeated byte (the all-zero sample key), a
+ * short repeating pattern, or 32 characters of text used as the key bytes — a passphrase has a
+ * small fraction of the entropy of 32 random bytes. Random keys practically never look like
+ * this: 32 random bytes are all printable ASCII with probability 10^-14 and have fewer than 16
+ * distinct values with probability below 10^-15.
+ */
 function isWeakKey(key: Buffer): boolean {
-  // A key made of one repeated byte (e.g. the all-zero sample key) is a placeholder.
-  return key.every((byte) => byte === key[0]);
+  const isText = key.every((byte) => byte >= 0x20 && byte <= 0x7e);
+  return isText || new Set(key).size < MIN_DISTINCT_KEY_BYTES;
 }
 
 function collectEncryptionKeys(env: NodeJS.ProcessEnv, problems: string[]): Map<number, Buffer> {
@@ -292,6 +301,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       if (!origin.startsWith('https://')) {
         problems.push(`APP_ORIGIN: "${origin}" must use https in production`);
       }
+    }
+    // Whatever this list admits, the media gateway will open RTSP connections to — with the
+    // stored camera credentials. A catch-all entry admits the internet and every internal network.
+    for (const cidr of values.CAMERA_ALLOWED_CIDRS) {
+      if (cidr.endsWith('/0')) {
+        problems.push(
+          `CAMERA_ALLOWED_CIDRS: "${cidr}" allows every address; list the camera networks in production`,
+        );
+      }
+    }
+    // The browser sends the stream token as a bearer credential to this URL.
+    if (values.STREAMING_ENABLED && !values.MEDIAMTX_WEBRTC_PUBLIC_URL.startsWith('https://')) {
+      problems.push('MEDIAMTX_WEBRTC_PUBLIC_URL: must use https in production');
     }
   }
 
