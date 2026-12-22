@@ -123,7 +123,10 @@ describe('GET /audit-logs', () => {
     const ctx = (actorUserId: string) => ({ organizationId: org.organization.id, actorUserId });
     await audit.record(ctx(admin.id), { action: 'camera.created', entityType: 'camera', entityId: 'cam-1' });
     await tick();
-    await audit.record(ctx(other.id), { action: 'camera.deleted', entityType: 'camera', entityId: 'cam-1' });
+    await audit.record(
+      { ...ctx(other.id), requestId: 'req_FindMe42' },
+      { action: 'camera.deleted', entityType: 'camera', entityId: 'cam-1' },
+    );
     await tick();
     await audit.record(ctx(other.id), {
       action: 'employee.created',
@@ -143,6 +146,8 @@ describe('GET /audit-logs', () => {
     expect(await actions('entityId=emp-9')).toEqual(['employee.created']);
     expect(await actions('q=EMPLOYEE')).toEqual(['employee.created']);
     expect(await actions('q=otto')).toEqual(['camera.deleted', 'employee.created']);
+    // The id shown in an error toast finds the request's audit rows.
+    expect(await actions('q=req_findme42')).toEqual(['camera.deleted']);
 
     const page = await client.get('/api/v1/audit-logs?sort=createdAt:asc&pageSize=2&page=2').expect(200);
     expect(page.body).toMatchObject({

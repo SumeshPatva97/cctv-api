@@ -65,6 +65,7 @@ export async function listAuditLogs(
             { action: { contains: query.q, mode: 'insensitive' } },
             { entityType: { contains: query.q, mode: 'insensitive' } },
             { entityId: { contains: query.q, mode: 'insensitive' } },
+            { requestId: { contains: query.q, mode: 'insensitive' } },
             { actor: { is: { fullName: { contains: query.q, mode: 'insensitive' } } } },
             { actor: { is: { email: { contains: query.q, mode: 'insensitive' } } } },
           ],
