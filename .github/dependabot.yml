@@ -1,17 +1,27 @@
-# Dependabot: weekly update pull requests for npm, GitHub Actions (SHA pins + version comment)
-# and Docker base images (Dockerfile and the compose files, pinned by digest).
-# Security updates for npm are raised immediately, independent of this schedule.
+# Dependabot.
+#
+# VERSION UPDATES ARE PAUSED while development is still moving: every entry below has
+# `open-pull-requests-limit: 0`, so Dependabot opens no routine update pull requests. The
+# schedules, groups and ignore rules stay in place on purpose — after the first release raise
+# the limit to a small number (2-3 per ecosystem, weekly) and nothing else has to change.
+#
+# SECURITY UPDATES ARE NOT AFFECTED by that limit: with "Dependabot security updates" enabled
+# in the repository settings, a pull request is still opened for every advisory that affects a
+# dependency. That is the behaviour wanted before a release.
+#
+# Maintenance procedure: cctv-api docs/ops/MONITORING.md -> "Dependency maintenance".
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
     target-branch: develop
+    # 0 = no version-update pull requests for now (see the header). Raise to 2-3 after the first release.
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
       day: monday
       time: '06:00'
       timezone: Etc/UTC
-    open-pull-requests-limit: 8
     commit-message:
       prefix: build
       include: scope
@@ -40,6 +50,8 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     target-branch: develop
+    # 0 = no version-update pull requests for now (see the header). Raise to 2-3 after the first release.
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
       day: monday
@@ -54,6 +66,8 @@ updates:
   - package-ecosystem: docker
     directory: /
     target-branch: develop
+    # 0 = no version-update pull requests for now (see the header). Raise to 2-3 after the first release.
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
       day: monday
@@ -71,6 +85,8 @@ updates:
   - package-ecosystem: docker-compose
     directories: ['/', '/deploy']
     target-branch: develop
+    # 0 = no version-update pull requests for now (see the header). Raise to 2-3 after the first release.
+    open-pull-requests-limit: 0
     schedule:
       interval: weekly
       day: monday
