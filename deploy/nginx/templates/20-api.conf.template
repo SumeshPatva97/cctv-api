@@ -20,7 +20,10 @@ server {
     # nginx matches locations on the NORMALISED path but forwards the original one. Refuse any
     # path that the two sides could read differently (dot segments, encoded slashes/dots,
     # backslashes, duplicate slashes). Query strings are not inspected.
-    if ($request_uri ~* "^[^?]*(\.\.|%2e|%2f|%5c|\\|//)") {
+    # The backslash is written \x5c on purpose: inside a quoted nginx string "\\" is unescaped
+    # to ONE backslash before PCRE sees it, so "\\|//" meant "a literal |//" and neither a
+    # backslash nor a double slash was ever refused (found by the stack smoke in CI).
+    if ($request_uri ~* "^[^?]*(\.\.|%2e|%2f|%5c|\x5c|//)") {
         return 400;
     }
 

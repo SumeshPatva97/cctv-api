@@ -121,6 +121,9 @@ run_annotated "stack: production bootstrap seed failed" "${C[@]}" run --rm --no-
 note "the seed refuses to run in production without the explicit switch"
 if "${C[@]}" run --rm --no-deps api node dist/seed/run.js > "$WORK/seed-refuse.txt" 2>&1; then
   fail "production seed ran without ALLOW_PRODUCTION_SEED=bootstrap"
+elif ! grep -q 'Refusing to seed a production database' "$WORK/seed-refuse.txt"; then
+  # It must be the guard that says no — not a crash or a rejected configuration.
+  fail "production seed failed for another reason than its guard: $(tail -n 3 "$WORK/seed-refuse.txt" | tr '\n' ' ' | cut -c1-240)"
 fi
 
 # ── 3. The stack ────────────────────────────────────────────────────────────────────────────
@@ -180,6 +183,10 @@ expect "/internal/ is not routed (other case)" 404 -X POST -H 'Content-Type: app
 expect "dot segments are refused" 400 --path-as-is -X POST https://api.cctv.test/api/v1/../../internal/mediamtx/auth
 expect "encoded dot segments are refused" 400 --path-as-is -X POST https://api.cctv.test/api/v1/%2e%2e/%2e%2e/internal/mediamtx/auth
 expect "double slash is refused" 400 --path-as-is -X POST https://api.cctv.test//internal/mediamtx/auth
+# The case that matters: nginx would merge the slashes, match the /api/v1/ allowlist entry and
+# forward the ORIGINAL path to the API.
+expect "double slash in front of the API prefix is refused" 400 --path-as-is https://api.cctv.test//api/v1/users
+expect "double slash inside an API path is refused" 400 --path-as-is https://api.cctv.test/api/v1//users
 expect "API documentation and unknown roots are not routed" 404 https://api.cctv.test/
 head -c 300000 /dev/zero | tr '\0' 'a' > "$WORK/big-body"
 expect "oversized body is refused by the proxy" 413 -X POST -H 'Content-Type: application/json' \
