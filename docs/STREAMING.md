@@ -1,9 +1,13 @@
 # Streaming integration notes (camera → MediaMTX → browser)
 
-Status: **Phase A complete** — one RTSP → MediaMTX → WebRTC (WHEP) live-view path was stood up and
-proven on a Windows 11 dev machine with a stub standing in for the API. Everything in this file was
-observed on **MediaMTX v1.21.4** unless it is listed under [§15 Not verified](#15-not-verified-here).
-Phase B (the camera/stream API module) is to be written against these notes.
+Status: **Phase A and Phase B complete.** Phase A: one RTSP → MediaMTX → WebRTC (WHEP) live-view
+path was stood up and proven on a Windows 11 dev machine with a stub standing in for the API —
+§1–§16 are those notes. Phase B: the camera/stream API module was written against them and proven
+with the **real API** issuing tokens to the **real gateway** and a real browser decoding video,
+from the API side (`npm run test:streaming`) and through the admin panel
+(`cctv-admin-panel/tests/e2e/camera-real`). **Where the real API differs from the stub-era notes,
+[§17](#17-the-real-api-what-was-built-and-where-it-differs) is authoritative.** Everything in this
+file was observed on **MediaMTX v1.21.4** unless it is listed under [§15 Not verified](#15-not-verified-here).
 
 Conventions: "gateway" = the MediaMTX instance browsers talk to. "fake camera" = a second MediaMTX
 instance that plays the role of an IP camera. "hook" = the API endpoint MediaMTX calls to authorize.
@@ -16,6 +20,7 @@ Contents: [1 Versions](#1-pinned-versions-and-checksums) · [2 Quick start](#2-q
 · [11 Audio](#11-audio) · [12 Secrets and logs](#12-secrets-credentials-and-logs)
 · [13 Production network](#13-production-network-notes) · [14 Fake camera / CI](#14-fake-camera-and-ci)
 · [15 Not verified](#15-not-verified-here) · [16 Contract feedback](#16-feedback-on-api-contractmd-8)
+· [17 The real API](#17-the-real-api-what-was-built-and-where-it-differs)
 
 ---
 
@@ -49,12 +54,21 @@ cd cctv-api\scripts\streaming
 .\smoke.ps1                         # full end-to-end check with a stub auth server; stops everything afterwards
 .\smoke.ps1 -Browser chrome         # msedge (default) | chrome | chromium
 
-# Working against the real API on :4000
+# The real API in the loop (§17)
+.\smoke-api.ps1                     # ONE command: starts the whole stack, runs `npm run test:streaming`, stops everything
+.\start-stack.ps1                   # or by hand: lab database + fake camera + gateway + cctv-api on :4100
+.\start-stack.ps1 -SkipDatabase -SessionTtlSeconds 30   # restart the API only, e.g. with a short stream-session lifetime
+node .\whep-probe.mjs --whep-url "<whepUrl from POST /cameras/:id/stream-session, including ?sid=…>" --token <token> --expect live
+.\stop-api.ps1                      # the API only
+.\stop-all.ps1                      # stops API, gateway, fake camera, ffmpeg, stub; sweeps orphans; checks ports
+
+# The pieces on their own
 .\start-fake-camera.ps1             # RTSP camera on 127.0.0.1:8554 + ffmpeg test patterns
 .\start-gateway.ps1                 # gateway: WHEP 127.0.0.1:8889, Control API 127.0.0.1:9997, ICE 127.0.0.1:8189
-node .\whep-probe.mjs --whep-url http://127.0.0.1:8889/cam_<32hex>/whep --token <token from POST /cameras/:id/stream-session> --expect live
-.\stop-all.ps1                      # stops gateway, fake camera, ffmpeg, stub; sweeps orphans; checks ports
 ```
+
+The admin panel has the same one-command check through the UI:
+`node tests/e2e/camera-real/run.mjs` in `cctv-admin-panel` (§17.5).
 
 | File | Purpose |
 |---|---|
@@ -66,7 +80,11 @@ node .\whep-probe.mjs --whep-url http://127.0.0.1:8889/cam_<32hex>/whep --token 
 | `scripts/streaming/start-gateway.ps1`, `stop-gateway.ps1` | Gateway process (`-AuthHookUrl`, `-Config`, `-ExtraEnv`). |
 | `scripts/streaming/start-fake-camera.ps1`, `stop-fake-camera.ps1` | Fake camera + ffmpeg publishers (`-Streams`, `-NoPublishers`, `-PublishersOnly`). |
 | `scripts/streaming/stop-all.ps1` | Stops everything tracked, kills any stray process running from the tools directory, verifies ports 8554/8889/9997/9996 are free. |
-| `scripts/streaming/smoke.ps1` | 7 end-to-end checks (see §2.1). Exit code 0 = all passed. |
+| `scripts/streaming/smoke.ps1` | 7 end-to-end checks with the stub (see §2.1). Exit code 0 = all passed. |
+| `scripts/streaming/start-stack.ps1` | The whole lab with the real API: migrates + seeds `cctv_crm_cam_e2e`, fake camera, gateway (hook → this API), API on :4100. `-SkipDatabase`, `-SessionTtlSeconds`, `-HealthIntervalSeconds`, `-AllowedCidrs`, `-WebOrigins`. |
+| `scripts/streaming/start-api.ps1`, `stop-api.ps1` | The lab API process alone. Configured only through environment variables — the repository's `.env` supplies keys and is never edited. |
+| `scripts/streaming/smoke-api.ps1` | One command for the real-API check: `npm run test:streaming`, then `stop-all.ps1`. Exit code 0 = every test passed. `-KeepRunning` leaves the stack up. |
+| `tests/streaming/` | The real-gateway suite (`real-gateway.e2e.ts`, own Vitest config). **Not** part of `npm test` / CI. Evidence of the last run: `…\streaming-run\logs\real-gateway-evidence.json`. |
 | `scripts/streaming/stub-auth-server.mjs` | Dependency-free stand-in for the API hook; implements the decision rules of §4.3. |
 | `scripts/streaming/whep-probe.mjs` | Real-browser WHEP probe (Playwright); accepts `--whep-url` and `--token`. |
 
@@ -255,7 +273,8 @@ Base URL `http://127.0.0.1:9997`. All responses are JSON. Errors are
 
 With `authMethod: http` and `authHTTPExclude: []`, each Control API request triggers a hook call
 with `action: "api"` (re-entrant: API → MediaMTX → API hook → MediaMTX → API). The API sends
-`Authorization: Basic <MEDIAMTX_CONTROL_USER>:<MEDIAMTX_CONTROL_PASS>`.
+`Authorization: Basic cctv-api:<derived password>` — there are no `MEDIAMTX_CONTROL_*` settings; the
+password is `HMAC-SHA256(MEDIAMTX_AUTH_SHARED_SECRET, "mediamtx-control-api/v1")` in hex (§17.2).
 
 | Request | Result |
 |---|---|
@@ -454,6 +473,10 @@ Notes:
   on the probe path.
 
 ## 8. Sessions, expiry, revocation
+
+> The real API does **not** store gateway session ids (steps 2, 4 and 6 below describe the
+> stub-era design). It labels every viewer with `?sid=<stream session id>`, which the hook
+> enforces, and finds the viewers to kick by path + `sid` — see §17.2.
 
 **Mapping a gateway session to the stream session that authorized it** — verified identities:
 
@@ -791,8 +814,10 @@ the publisher is back a **new** WHEP session plays within ≈2 s. The old sessio
 * **TLS / reverse proxy** in front of 8889, `webrtcTrustedProxies` (real client IP in the hook's
   `ip`), `webrtcEncryption`, HTTP/2 or HTTP/3 fronting.
 * **Firefox and Safari** (desktop and mobile), any mobile browser. H.265 on other GPUs/OSes.
-* The **real API**: the hook was a stub implementing §4.3; token storage, hashing, DB persistence of
-  gateway session ids, the reconciler and the sweep are designs, not running code.
+* The real API **is** verified against the real gateway (§17) — on one Windows machine, one API
+  instance, loopback only. Not verified for it: several API instances behind a load balancer (the
+  realtime hub, the access events and the sign-out link of §17.3 are per process; Redis-backed
+  rate limits), the production image, and the API behind the TLS reverse proxy.
 * Hook edge cases taken from the MediaMTX docs but not executed: past/invalid `expireAt`, invalid JSON body.
 * Load: many cameras/viewers, hook latency under load, Control API pagination beyond a dozen items,
   long-running sessions (hours), memory growth.
@@ -826,3 +851,108 @@ the publisher is back a **new** WHEP session plays within ≈2 s. The old sessio
     make-before-break). Since revocation is enforced by kick regardless of TTL, a longer default
     (e.g. 15–30 min) would reduce churn — a product/security decision, not a technical constraint.
 11. `Camera.connection.transport: "UDP"` is accepted by the gateway config but was not tested.
+
+## 17. The real API: what was built and where it differs
+
+Code: `src/modules/cameras`, `src/modules/streaming`, `src/integrations/streaming`,
+`src/jobs/camera-jobs.ts`. Settings: `STREAMING_ENABLED`, `MEDIAMTX_CONTROL_URL`,
+`MEDIAMTX_WEBRTC_PUBLIC_URL`, `MEDIAMTX_AUTH_SHARED_SECRET`, `STREAM_SESSION_TTL_SECONDS` (30–3600,
+default 300), `CAMERA_ALLOWED_CIDRS`, `CAMERA_HEALTH_INTERVAL_SECONDS`, `WEBRTC_ICE_SERVERS`.
+
+### 17.1 What runs
+
+| Piece | Behaviour |
+|---|---|
+| Registry | `POST/PATCH/DELETE /cameras` store the row and the sealed secret, answer at once (`PENDING`), and provision in the background: SSRF check → `paths/replace` with the **resolved IP literal** → first health check → `ONLINE` / `OFFLINE` / `ERROR`. |
+| Reconciler | Every 30 s and when the gateway's `started` time changes: every enabled camera has its path, every `cam_*` path has a camera. After a gateway restart the paths are back without an API restart (measured: 8 of 8 paths in ≈6 s). |
+| Health job | Every `CAMERA_HEALTH_INTERVAL_SECONDS`: a brief pull per provisioned camera, mapped per §7; skipped entirely while the gateway is unreachable (statuses are not turned into `OFFLINE` by a gateway outage). |
+| `test-connection` | A throw-away `test_*` path (never `cam_*`), codes per §7, ≈10–12 s worst case (`TIMEOUT`), 10/min per user. |
+| Stream sessions | Opaque base64url token (32 random bytes; only its SHA-256 is stored), `whepUrl = {MEDIAMTX_WEBRTC_PUBLIC_URL}/{cam_<32hex>}/whep?sid=<sessionId>`. |
+| Hook | `POST /internal/mediamtx/auth`, rules of §4.3 plus those of §17.2; `401` with an **empty body** for every denial. |
+| Sweep | Every 30 s: marks expired rows, deletes rows 7 days past expiry, kicks every gateway viewer on a `cam_*` path that no live stream session accounts for. |
+| Gateway down | `503 STREAMING_UNAVAILABLE` for stream sessions, `GATEWAY_UNAVAILABLE` for `test-connection`, `/health/ready` stays `200` with `streaming: "degraded"`; camera CRUD and everything else (attendance included) keep working. |
+
+### 17.2 Differences from the stub-era notes
+
+1. **Viewer ↔ stream session mapping (§8).** There is no `gatewaySessionIds` column and none is
+   needed. The session id travels in the WHEP URL (`?sid=`); the hook **denies** a read whose
+   `query` does not carry the `sid` of the token's own session, so every viewer the gateway holds
+   is labelled. Revocation lists `/v3/webrtc/sessions/list` and kicks the items whose **path and
+   `sid`** belong to the revoked session — it works after an API restart and from any instance.
+   (`sid` is still not an authorization input: the token is; `sid` only has to match it.)
+2. **Control API credentials (§5.1).** User `cctv-api`, password derived from the hook secret
+   (`HMAC-SHA256(secret, "mediamtx-control-api/v1")`, hex). One secret to deploy; the hook accepts
+   exactly that pair for `action: "api"` and nothing else.
+3. **The hook re-checks the present on every call:** session not expired/revoked, camera not
+   deleted or `DISABLED`, path equals the camera's path, user and organization `ACTIVE`, and the
+   user still has `cameras:view_live` on that camera. Nothing is cached.
+4. **A disabled or deleted camera has no path:** `paths/delete` drops its viewers; a new WHEP with
+   an old token gets `400 path … is not configured` (not `401`) until the camera is enabled again,
+   and then `401` because the session was revoked.
+5. **`Camera.canViewLive` is `false` for a `DISABLED` camera** (for everyone). The panel keeps a
+   tile that was on screen when its camera was disabled and shows "Camera disabled".
+6. **Revocation reasons** (`stream.session_revoked.reason`, `stream_sessions.revoked_reason`):
+   `revoked_by_user`, `revoked_by_admin`, `camera_disabled`, `camera_deleted`, `camera_moved`,
+   `assignment_removed`, `user_disabled`, `permissions_changed`, `sessions_revoked`,
+   `password_reset`, `signed_out`; the sweep writes `expired`.
+7. **Health results are applied with a guarded write and retried** when the camera status moved
+   in between (a manual test racing the first scheduled check used to lose its history row).
+8. **No columns for some facts** — none was added (no migration): `connection.hasCredentials` is a
+   marker prefix on the sealed secret; gateway session ids are not stored (item 1); the login
+   session that asked for a stream session is remembered in process only (§17.3).
+
+### 17.3 Security rules added after the independent review (findings C-01 … C-07)
+
+| Finding | Rule | Where |
+|---|---|---|
+| C-01 | A stored camera login is never sent to another host. `PATCH` that changes `host` on a camera with a stored login must carry `username` **and** `password` (a value, or `null` for none); otherwise `422` naming both fields. Port, transport and path changes keep the login (same device). | `cameras.service.ts` |
+| C-02 | A stream session ends with the login session that asked for it: sign-out, a password change that signs other devices out and refresh-token reuse revoke it (`signed_out`), kick its viewer and close the hook. The link is in process memory; a stream session whose issuer is unknown (after a restart, on another instance) is ended by **any** sign-out of that user — it fails closed. | `stream-sessions.service.ts`, `auth.service.ts` |
+| C-03 | Production refuses a `CAMERA_ALLOWED_CIDRS` entry ending in `/0`. | `config/env.ts` |
+| C-04 | Production refuses a non-`https` `MEDIAMTX_WEBRTC_PUBLIC_URL` while streaming is enabled (browsers send the stream token there). | `config/env.ts` |
+| C-05 | IPv6 targets that stand for an IPv4 destination — NAT64 `64:ff9b::/96` and `64:ff9b:1::/48`, 6to4 `2002::/16`, Teredo `2001::/32`, IPv4-compatible `::/96` — must pass the rules both as IPv6 and as the embedded IPv4. | `target-policy.ts` |
+| C-07 | A `PATCH` that carries any connection field (`host`, `port`, `transport`, `rtspPath`, `username`, `password`) makes the gateway probe the new target, so it spends the `test-connection` budget: 10 per minute per user, shared; then `429`. Metadata edits and enable/disable are not counted. | `cameras.routes.ts` |
+
+Each has a regular test with the in-memory gateway (`tests/integration/cameras.test.ts`,
+`tests/integration/stream-sessions.test.ts`, `tests/unit/streaming-config.test.ts`,
+`tests/unit/streaming-target-policy.test.ts`); the reviewer's own tests are in `tests/security`
+(`SECURITY_FINDINGS=1` runs the finding assertions).
+
+### 17.4 The real-gateway suite (`npm run test:streaming`, `scripts/streaming/smoke-api.ps1`)
+
+28 tests, ≈5–6 minutes, Windows + Edge. It starts the stack itself (`start-stack.ps1`), uses the lab
+database `cctv_crm_cam_e2e`, removes what it created, and writes what it observed to
+`real-gateway-evidence.json`. It proves, with API-issued tokens against the real gateway:
+
+* register → provisioning creates the path → the health job reports `ONLINE`;
+* `test-connection`: `OK` for H.264 and VP8, `UNREACHABLE`, `AUTH_FAILED`, `STREAM_NOT_FOUND`,
+  `UNSUPPORTED_CODEC` (H.265), `TIMEOUT`;
+* stream session → the gateway calls the real hook → Edge decodes frames (`connected`,
+  `framesDecoded > 0`, `videoWidth > 0`); the gateway viewer carries `sid` and the session's `expiresAt`;
+* a token for camera A is refused for camera B (`401`);
+* `DELETE /stream-sessions/:id` and every revocation trigger — camera disabled, camera deleted,
+  assignment removed, user disabled, sign-out, role changed — kick a viewer whose frame counter was
+  advancing (gone from the gateway within ≈60–300 ms, frames stall), and a new WHEP with the old
+  token is refused;
+* a 30 s `STREAM_SESSION_TTL_SECONDS`: the gateway closes the viewer at `expireAt` (≈0.1 s after);
+* gateway restarted → paths re-created by the reconciler, same API process;
+* gateway stopped → `503 STREAMING_UNAVAILABLE`, camera CRUD and an attendance check-out still work;
+* no RTSP URL, camera password, RTSP path or stream token in the API log at `debug`, in any API
+  response, realtime payload, audit row or health event, or in the gateway log.
+
+The fake camera's ffmpeg publishers are not supervised: after the machine slept, a publisher may be
+gone (`Broken pipe`) and its camera reads `ERROR`. `start-fake-camera.ps1` starts whatever is missing.
+
+### 17.5 Through the admin panel (`cctv-admin-panel/tests/e2e/camera-real`)
+
+`node tests/e2e/camera-real/run.mjs` starts this stack, runs the Playwright suite (Edge, web dev
+server on :5174 against this API on :4100, no mock API) and stops the stack. The tests are skipped
+unless the stack is up and are not collected by the panel's other suites. They prove in a real
+browser: registration and connection test through the form, credentials never shown back, camera
+scope for an operator, a tile with real decoded frames and no audio, focus/full screen, camera
+offline and recovery, revocation and "camera disabled" arriving over the realtime channel without
+a reload, make-before-break session renewal with a 30 s lifetime, VP8, the unsupported-format state
+for H.265, and the 403 page for a user without camera permissions.
+
+Browser → API is cross-origin in development (`http://localhost:5174` → `http://localhost:4100`):
+the API must list the web origin in `APP_ORIGIN` (CORS with credentials, CSRF origin check) and the
+gateway must allow it for WHEP (`-WebOrigins` of `start-stack.ps1` sets both).
