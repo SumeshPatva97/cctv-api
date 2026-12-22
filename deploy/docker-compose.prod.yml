@@ -1,0 +1,248 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# CCTV CRM — production stack (single Docker host). Runbook: docs/ops/DEPLOYMENT.md
+#
+#   cd deploy
+#   cp .env.production.example .env.production      # fill in — NEVER commit it
+#   C="docker compose --env-file .env.production -f docker-compose.prod.yml"
+#   $C config -q                                    # validate
+#   $C --profile release run --rm migrate           # release step: migrations + grants
+#   $C up -d                                        # redis, mediamtx, api, web, proxy
+#
+# PostgreSQL is EXTERNAL (managed service; connection strings come from .env.production).
+# For a single-host install add the overlay:  -f docker-compose.prod.yml -f docker-compose.db.yml
+#
+# What is reachable from outside the host — and nothing else:
+#   80/tcp, 443/tcp   reverse proxy (app. / api. / stream. host names)
+#   8189/udp + /tcp   MediaMTX ICE (WebRTC media; cannot go through an HTTP proxy)
+# Not published: API 4000, web 8080, MediaMTX WHEP 8889 and Control API 9997, Redis 6379.
+#
+# Every container: pinned image, non-root user, read-only root filesystem, all capabilities
+# dropped, no-new-privileges, CPU/memory/pid limits, bounded json logs.
+#
+# NOT executed on the authoring machine (no Docker there). CI validates this file
+# (`docker compose config`), builds both images and boots the whole stack — see the
+# "Production stack smoke" job in .github/workflows/ci.yml.
+# ─────────────────────────────────────────────────────────────────────────────
+name: cctv-crm
+
+x-hardening: &hardening
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ['no-new-privileges:true']
+  logging:
+    driver: json-file
+    options: { max-size: '10m', max-file: '5' }
+
+services:
+  # ── API ────────────────────────────────────────────────────────────────────
+  # Run exactly ONE replica: the Socket.IO hub and the "access changed" events are in-process
+  # (no Redis adapter yet — see docs/ops/SECURITY-REVIEW.md, SR-07). Redis already shares the
+  # rate-limit counters, so the remaining work for horizontal scaling is in the application.
+  api:
+    <<: *hardening
+    image: ${API_IMAGE:?set API_IMAGE (ghcr.io/<owner>/cctv-api:<version>)}
+    user: node
+    tmpfs: ['/tmp']
+    environment:
+      NODE_ENV: production
+      PORT: '4000'
+      APP_ORIGIN: https://${APP_HOST:?set APP_HOST}
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL (runtime role cctv_app)}
+      REDIS_URL: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD}@redis:6379
+      AUTH_ACCESS_SECRET: ${AUTH_ACCESS_SECRET:?set AUTH_ACCESS_SECRET}
+      AUTH_REFRESH_SECRET: ${AUTH_REFRESH_SECRET:?set AUTH_REFRESH_SECRET}
+      COOKIE_DOMAIN: ''
+      COOKIE_SECURE: 'true'
+      # Exactly one trusted hop: the proxy below, which overwrites X-Forwarded-For with the
+      # address it saw. Raise it only if another proxy/load balancer sits in front of nginx.
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      ENCRYPTION_KEY_V1: ${ENCRYPTION_KEY_V1:?set ENCRYPTION_KEY_V1}
+      ENCRYPTION_KEY_V2: ${ENCRYPTION_KEY_V2:-}
+      ENCRYPTION_KEY_V3: ${ENCRYPTION_KEY_V3:-}
+      ENCRYPTION_ACTIVE_KEY_VERSION: ${ENCRYPTION_ACTIVE_KEY_VERSION:-}
+      STREAMING_ENABLED: ${STREAMING_ENABLED:-false}
+      MEDIAMTX_CONTROL_URL: http://mediamtx:9997
+      MEDIAMTX_WEBRTC_PUBLIC_URL: https://${STREAM_HOST:?set STREAM_HOST}
+      MEDIAMTX_AUTH_SHARED_SECRET: ${MEDIAMTX_AUTH_SHARED_SECRET:?set MEDIAMTX_AUTH_SHARED_SECRET}
+      STREAM_SESSION_TTL_SECONDS: ${STREAM_SESSION_TTL_SECONDS:-300}
+      CAMERA_ALLOWED_CIDRS: ${CAMERA_ALLOWED_CIDRS:-}
+      CAMERA_HEALTH_INTERVAL_SECONDS: ${CAMERA_HEALTH_INTERVAL_SECONDS:-60}
+      WEBRTC_ICE_SERVERS: ${WEBRTC_ICE_SERVERS:-[]}
+      RATE_LIMIT_LOGIN_MAX: ${RATE_LIMIT_LOGIN_MAX:-20}
+      RATE_LIMIT_LOGIN_WINDOW_SECONDS: ${RATE_LIMIT_LOGIN_WINDOW_SECONDS:-900}
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:4000/health/live').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    # The server stops accepting work and exits within 10 s of SIGTERM; give it a margin.
+    stop_grace_period: 20s
+    expose: ['4000']
+    cpus: 1.0
+    mem_limit: 768m
+    pids_limit: 256
+    networks: [frontend, backend, egress]
+
+  # ── Release step (one-shot, never part of `up`) ────────────────────────────
+  # Applies pending migrations as the OWNER role (cctv_migrator) and then re-applies the
+  # runtime role's table privileges. API replicas never run migrations.
+  #   docker compose … --profile release run --rm migrate
+  migrate:
+    image: ${API_IMAGE:?set API_IMAGE}
+    profiles: ['release']
+    restart: 'no'
+    user: node
+    read_only: true
+    tmpfs: ['/tmp']
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: ${MIGRATE_DATABASE_URL:?set MIGRATE_DATABASE_URL (owner role cctv_migrator)}
+    command:
+      - sh
+      - -ec
+      - |
+        prisma migrate deploy
+        prisma db execute --file deploy/sql/grants.sql --schema prisma/schema.prisma
+        prisma migrate status
+    cpus: 1.0
+    mem_limit: 512m
+    pids_limit: 128
+    networks: [backend, egress]
+
+  # ── Redis: shared rate-limit counters ──────────────────────────────────────
+  # Cache-grade state only (no persistence): losing it resets rate-limit windows, nothing else.
+  redis:
+    <<: *hardening
+    image: redis:7.4.12-alpine3.22@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    user: redis
+    tmpfs: ['/data:uid=999,gid=1000,mode=0700']
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+      # Read by redis-cli in the healthcheck (keeps the password off the command line).
+      REDISCLI_AUTH: ${REDIS_PASSWORD}
+    command:
+      - sh
+      - -ec
+      - |
+        exec redis-server --requirepass "$$REDIS_PASSWORD" --save "" --appendonly no \
+          --maxmemory 128mb --maxmemory-policy volatile-ttl --protected-mode yes
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    expose: ['6379']
+    cpus: 0.5
+    mem_limit: 192m
+    pids_limit: 64
+    networks: [backend]
+
+  # ── MediaMTX: RTSP pull from cameras → WebRTC (WHEP) to browsers ───────────
+  # Version pinned to the release validated in docs/STREAMING.md (v1.21.4) and to its digest.
+  # The image has no shell, so there is no container healthcheck: the API's /health/ready
+  # reports the gateway ("streaming": ok | degraded) and re-provisions cameras after a restart.
+  mediamtx:
+    <<: *hardening
+    image: bluenviron/mediamtx:1.21.4@sha256:c730bccdbc8739f8f0c13cefe9bea8b61926f599b88fa4d0d229baa91846c7bc
+    user: '65534:65534'
+    environment:
+      # Hook → API on the private network. User is literally "mediamtx"; the secret is URL-safe
+      # (base64url) because it travels in the URL userinfo. Never put it in a query string.
+      MTX_AUTHHTTPADDRESS: http://mediamtx:${MEDIAMTX_AUTH_SHARED_SECRET}@api:4000/internal/mediamtx/auth
+      # Control API: private network only — no `ports:` entry for 9997, ever.
+      MTX_APIADDRESS: ':9997'
+      MTX_WEBRTCALLOWORIGINS: https://${APP_HOST}
+      # Public IP and/or DNS name at which browsers reach 8189 on this host. Required: the
+      # gateway refuses to start without it.
+      MTX_WEBRTCADDITIONALHOSTS: ${MEDIAMTX_PUBLIC_HOSTS:?set MEDIAMTX_PUBLIC_HOSTS (public IP/DNS of the ICE port)}
+      MTX_LOGLEVEL: ${MEDIAMTX_LOG_LEVEL:-info}
+    volumes:
+      - ../docker/mediamtx/mediamtx.yml:/mediamtx.yml:ro
+    ports:
+      - '8189:8189/udp' # ICE (all media)
+      - '8189:8189/tcp' # ICE-TCP fallback
+    expose: ['8889', '9997']
+    cpus: 2.0
+    mem_limit: 512m
+    pids_limit: 256
+    # frontend: WHEP signalling from the proxy · backend: Control API + auth hook with the API
+    # egress: outbound RTSP to the camera network(s) listed in CAMERA_ALLOWED_CIDRS
+    networks: [frontend, backend, egress]
+
+  # ── Web application (static SPA) ───────────────────────────────────────────
+  web:
+    <<: *hardening
+    image: ${WEB_IMAGE:?set WEB_IMAGE (ghcr.io/<owner>/cctv-admin-panel:<version>)}
+    tmpfs:
+      - /tmp
+      - /etc/nginx/conf.d:uid=101,gid=101,mode=0755
+    environment:
+      # Origins the browser may connect to (CSP connect-src): API, its WebSocket, WHEP.
+      CSP_CONNECT_SRC: https://${API_HOST:?set API_HOST} wss://${API_HOST} https://${STREAM_HOST}
+    expose: ['8080']
+    cpus: 0.5
+    mem_limit: 128m
+    pids_limit: 64
+    networks: [frontend]
+
+  # ── Reverse proxy: TLS, host routing, rate limits ──────────────────────────
+  proxy:
+    <<: *hardening
+    image: nginxinc/nginx-unprivileged:1.30.6-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+    tmpfs:
+      - /tmp
+      - /etc/nginx/conf.d:uid=101,gid=101,mode=0755
+    environment:
+      APP_HOST: ${APP_HOST}
+      API_HOST: ${API_HOST}
+      STREAM_HOST: ${STREAM_HOST}
+      # Networks allowed to call https://api…/health/ready (monitoring). Everyone else gets 404.
+      MONITORING_ALLOW: ${MONITORING_ALLOW:-127.0.0.1/32}
+      # Only these variables are substituted in the templates; nginx's own $variables are untouched.
+      NGINX_ENVSUBST_FILTER: '^(APP_HOST|API_HOST|STREAM_HOST|MONITORING_ALLOW)$$'
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/templates:/etc/nginx/templates:ro
+      - ./nginx/snippets:/etc/nginx/snippets:ro
+      # fullchain.pem + privkey.pem covering all three host names, readable by uid 101.
+      - ${TLS_CERT_DIR:?set TLS_CERT_DIR (directory with fullchain.pem and privkey.pem)}:/etc/nginx/tls:ro
+      # http-01 challenges written by certbot (see docs/ops/DEPLOYMENT.md → TLS).
+      - ${ACME_WEBROOT:-./acme-webroot}:/var/www/acme:ro
+    ports:
+      - '80:8080'
+      - '443:8443'
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_started
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -q -O /dev/null http://127.0.0.1:8080/nginx-health || exit 1']
+      interval: 15s
+      timeout: 3s
+      retries: 3
+    cpus: 1.0
+    mem_limit: 256m
+    pids_limit: 128
+    networks: [frontend]
+
+networks:
+  # proxy ↔ web / api / mediamtx (signalling). The only network with published ports besides ICE.
+  frontend:
+  # api ↔ redis / mediamtx (control + hook) [/ postgres with the db overlay]. No route outside.
+  backend:
+    internal: true
+  # Outbound only: api + migrate → managed PostgreSQL, mediamtx → cameras.
+  egress:

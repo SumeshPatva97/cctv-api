@@ -1,0 +1,67 @@
+# ─────────────────────────────────────────────────────────────────────────────
+# OPTIONAL overlay: PostgreSQL inside the stack, for single-host installs without a managed
+# database. Prefer a managed PostgreSQL (automated encrypted backups + point-in-time recovery).
+#
+#   C="docker compose --env-file .env.production -f docker-compose.prod.yml -f docker-compose.db.yml"
+#
+# With this overlay set in .env.production:
+#   POSTGRES_ADMIN_PASSWORD, CCTV_MIGRATOR_DB_PASSWORD, CCTV_APP_DB_PASSWORD
+#   DATABASE_URL=postgresql://cctv_app:<CCTV_APP_DB_PASSWORD>@postgres:5432/cctv_crm?sslmode=disable&connection_limit=10
+#   MIGRATE_DATABASE_URL=postgresql://cctv_migrator:<CCTV_MIGRATOR_DB_PASSWORD>@postgres:5432/cctv_crm?sslmode=disable
+#
+# The roles are created by deploy/sql/roles.sql when the data directory is first initialised.
+# You own backups here: docs/ops/BACKUP-RESTORE.md (nightly pg_dump at the very least, WAL
+# archiving for point-in-time recovery, and an encrypted off-host copy).
+# ─────────────────────────────────────────────────────────────────────────────
+services:
+  postgres:
+    image: postgres:18.7-alpine3.24@sha256:35e905948140421ac0f2eb620a4c387d3d9de12d20e6654f14917dbd2851e0df
+    restart: unless-stopped
+    # Runs as the image's postgres user from the start (no root, no chown at boot).
+    user: postgres
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    tmpfs:
+      - /tmp
+      - /var/run/postgresql:uid=70,gid=70,mode=0775
+    environment:
+      POSTGRES_USER: cctv_admin
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD}
+      POSTGRES_DB: cctv_crm
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256 --data-checksums
+      # Read by roles.sql (\getenv) during first initialisation.
+      CCTV_MIGRATOR_DB_PASSWORD: ${CCTV_MIGRATOR_DB_PASSWORD:?set CCTV_MIGRATOR_DB_PASSWORD}
+      CCTV_APP_DB_PASSWORD: ${CCTV_APP_DB_PASSWORD:?set CCTV_APP_DB_PASSWORD}
+    volumes:
+      # PostgreSQL 18 images keep their data under /var/lib/postgresql/<major>/docker.
+      - postgres-data:/var/lib/postgresql
+      - ./sql/roles.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U cctv_admin -d cctv_crm']
+      interval: 10s
+      timeout: 3s
+      retries: 20
+    stop_grace_period: 60s
+    logging:
+      driver: json-file
+      options: { max-size: '10m', max-file: '5' }
+    cpus: 2.0
+    mem_limit: 1g
+    pids_limit: 256
+    shm_size: 256m
+    # Internal network only: never published.
+    networks: [backend]
+
+  api:
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  migrate:
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres-data:

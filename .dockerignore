@@ -2,11 +2,14 @@
 .git
 .gitignore
 .gitattributes
+.github
 node_modules
 dist
 coverage
 .env
 .env.*
+**/.env
+**/.env.*
 !.env.example
 *.log
 tests
@@ -14,10 +17,15 @@ docs
 openapi
 docker
 scripts
+# Deployment files never enter the image, except the runtime-role grants the migrate step applies.
+deploy/**
+!deploy/sql/grants.sql
 docker-compose.yml
+docker-compose.*.yml
 Dockerfile
 .dockerignore
 README.md
+SECURITY.md
 eslint.config.mjs
 vitest.config.mts
 .prettierrc.json
@@ -26,3 +34,5 @@ vitest.config.mts
 .idea
 tmp
 .tmp
+*.dump
+*.sql.gz

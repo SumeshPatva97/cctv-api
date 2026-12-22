@@ -1,0 +1,52 @@
+# Shared maps, the plain-HTTP listener and the TLS catch-all.
+
+# CORS origin echoed on errors that nginx itself generates for the API host (see
+# snippets/api-error.conf). Exactly the web application's origin, never "*".
+map $http_origin $cors_origin {
+    default                "";
+    "https://${APP_HOST}"  "https://${APP_HOST}";
+}
+
+# ── HTTP: unknown hosts ─────────────────────────────────────────────────────────────────────
+server {
+    listen 8080 default_server;
+    server_name _;
+
+    # Container healthcheck (loopback only).
+    location = /nginx-health {
+        access_log off;
+        allow 127.0.0.1;
+        deny all;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Anything else: close the connection without a response.
+    location / {
+        return 444;
+    }
+}
+
+# ── HTTP: the three known hosts → ACME challenge, otherwise redirect to HTTPS ───────────────
+server {
+    listen 8080;
+    server_name ${APP_HOST} ${API_HOST} ${STREAM_HOST};
+
+    # http-01 challenge files written by certbot --webroot (docs/ops/DEPLOYMENT.md → TLS).
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/acme;
+        default_type text/plain;
+        try_files $uri =404;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+# ── HTTPS: unknown / missing SNI → refuse the TLS handshake (no certificate is revealed) ────
+server {
+    listen 8443 ssl default_server;
+    server_name _;
+    ssl_reject_handshake on;
+}

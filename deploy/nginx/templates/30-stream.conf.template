@@ -1,0 +1,45 @@
+# https://${STREAM_HOST} → MediaMTX WHEP signalling (container "mediamtx", port 8889, plain HTTP).
+#
+# What nginx can and cannot do here (docs/STREAMING.md §13):
+#   * It terminates TLS for the WHEP HTTP exchange only: OPTIONS preflight, POST (SDP offer →
+#     201 + SDP answer + path-absolute Location), DELETE/PATCH of that session. The gateway must
+#     therefore live at the ROOT of this host name.
+#   * The media itself never passes through nginx: after signalling the browser sends ICE/DTLS/
+#     SRTP straight to the host on 8189/udp (fallback 8189/tcp), published by the mediamtx
+#     container. Those ports must be open on the firewall and the host's public address must be
+#     listed in MEDIAMTX_PUBLIC_HOSTS; nginx (an HTTP proxy) cannot relay them.
+#   * CORS is answered by MediaMTX itself (webrtcAllowOrigins = the app origin) — do not add
+#     Access-Control-* headers here, duplicated headers break the browser check.
+#   * Authorization: the browser sends "Authorization: Bearer <stream token>"; MediaMTX asks the
+#     API hook over the private network. The token is never logged (the access log has no headers).
+server {
+    listen 8443 ssl;
+    http2 on;
+    server_name ${STREAM_HOST};
+    include /etc/nginx/snippets/tls.conf;
+
+    # An SDP offer is a few kB.
+    client_max_body_size 64k;
+    limit_conn perip 60;
+
+    set $mediamtx_upstream http://mediamtx:8889;
+
+    # /cam_<32 hex>/whep            POST (offer), OPTIONS
+    # /cam_<32 hex>/whep/<uuid>     DELETE (hang up), PATCH (trickle ICE; unused by our client)
+    location ~ "^/cam_[0-9a-f]{32}/whep(/[0-9a-f-]{36})?$" {
+        limit_req zone=whep burst=40 nodelay;
+        if ($request_method !~ ^(OPTIONS|POST|DELETE|PATCH)$) {
+            return 405;
+        }
+        include /etc/nginx/snippets/proxy-headers.conf;
+        # The POST blocks up to 10 s while MediaMTX waits for an offline camera.
+        proxy_read_timeout 30s;
+        proxy_pass $mediamtx_upstream;
+    }
+
+    # Everything else on 8889 (built-in player page, reader.js, publish page, other paths) is
+    # not needed by the application and stays unreachable.
+    location / {
+        return 404;
+    }
+}
