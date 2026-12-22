@@ -98,11 +98,12 @@ must enrol TOTP (`/auth/mfa/setup` → `/auth/mfa/enable`) before anything outsi
 ## Operations
 
 Runbooks for the production stack in `deploy/` (written from the configuration, not yet
+
 - [Production readiness report](docs/ops/PRODUCTION-READINESS.md) — what is verified, what is not, and what is left before production
-rehearsed on a real host): [Deployment](docs/ops/DEPLOYMENT.md) ·
-[Backup and restore](docs/ops/BACKUP-RESTORE.md) · [Rollback](docs/ops/ROLLBACK.md) ·
-[Monitoring](docs/ops/MONITORING.md) · [Secrets rotation](docs/ops/SECRETS-ROTATION.md) ·
-[Incident response](docs/ops/INCIDENT-RESPONSE.md) · [Security policy](SECURITY.md)
+  rehearsed on a real host): [Deployment](docs/ops/DEPLOYMENT.md) ·
+  [Backup and restore](docs/ops/BACKUP-RESTORE.md) · [Rollback](docs/ops/ROLLBACK.md) ·
+  [Monitoring](docs/ops/MONITORING.md) · [Secrets rotation](docs/ops/SECRETS-ROTATION.md) ·
+  [Incident response](docs/ops/INCIDENT-RESPONSE.md) · [Security policy](SECURITY.md)
 
 ## Architecture
 
