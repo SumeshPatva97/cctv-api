@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   canonicalIp,
   createTargetPolicy,
+  embeddedIpv4,
   parseIpv6,
   type HostResolver,
 } from '../../src/integrations/streaming/target-policy';
@@ -117,6 +118,38 @@ describe('allowlist semantics', () => {
     }
   });
 
+  it('an IPv6 address that stands for an IPv4 destination is also judged as that IPv4', async () => {
+    // Under "::/0" these would otherwise be ordinary public IPv6 addresses, and a NAT64 gateway
+    // or a 6to4/Teredo relay would deliver the connection to the embedded IPv4.
+    const open = policy(['0.0.0.0/0', '::/0']);
+    for (const host of [
+      '64:ff9b::a9fe:a9fe', // NAT64 → 169.254.169.254 (cloud metadata)
+      '64:ff9b::7f00:1', // NAT64 → 127.0.0.1
+      '64:ff9b:1::7f00:1', // local-use NAT64 → 127.0.0.1
+      '2002:7f00:1::', // 6to4 → 127.0.0.1
+      '2002:a9fe:a9fe::1', // 6to4 → 169.254.169.254
+      '::127.0.0.1', // IPv4-compatible → 127.0.0.1
+      '::169.254.169.254',
+      '2001:0:4136:e378:8000:63bf:80ff:fffe', // Teredo, client 127.0.0.1
+    ]) {
+      expect(await open.check(host), host).toEqual({ allowed: false, reason: 'not_allowed' });
+    }
+    // An embedded address the IPv4 rules accept keeps working, as the IPv6 literal.
+    expect(await open.check('64:ff9b::808:808')).toEqual({
+      allowed: true,
+      address: '64:ff9b:0:0:0:0:808:808',
+      family: 6,
+    });
+
+    // The IPv4 allowlist applies to the embedded address too: only 10/8 is listed here.
+    const tenOnly = policy(['10.0.0.0/8', '64:ff9b::/96']);
+    expect(await tenOnly.check('64:ff9b::a00:5')).toMatchObject({ allowed: true, family: 6 });
+    expect(await tenOnly.check('64:ff9b::c0a8:105')).toEqual({ allowed: false, reason: 'not_allowed' });
+    // …and for names that resolve to such an address.
+    const named = policy(['0.0.0.0/0', '::/0'], { 'cam.example.test': ['64:ff9b::7f00:1'] });
+    expect(await named.check('cam.example.test')).toEqual({ allowed: false, reason: 'not_allowed' });
+  });
+
   it('loopback / link-local are opened only by an entry inside that range (local development)', async () => {
     const p = policy(['127.0.0.1/32', '169.254.10.0/24', '::1/128']);
     expect(await p.check('127.0.0.1')).toEqual({ allowed: true, address: '127.0.0.1', family: 4 });
@@ -152,7 +185,11 @@ describe('hostnames', () => {
 
   it('resolves, checks EVERY answer and returns an IP literal (IPv4 preferred)', async () => {
     const p = policy(PRIVATE, hosts);
-    expect(await p.check('cam-01.corp.example')).toEqual({ allowed: true, address: '10.20.30.40', family: 4 });
+    expect(await p.check('cam-01.corp.example')).toEqual({
+      allowed: true,
+      address: '10.20.30.40',
+      family: 4,
+    });
     expect(await p.check('CAM-01.Corp.Example.')).toEqual({
       allowed: true,
       address: '10.20.30.40',
@@ -212,6 +249,17 @@ describe('address parsing helpers', () => {
     expect(parseIpv6('1::2::3')).toBeNull();
     expect(parseIpv6('fe80::1%eth0')).toBeNull();
     expect(parseIpv6('10.0.0.1')).toBeNull();
+  });
+
+  it('embeddedIpv4 finds the IPv4 destination of translated addresses only', () => {
+    expect(embeddedIpv4('64:ff9b::7f00:1')).toBe('127.0.0.1');
+    expect(embeddedIpv4('64:ff9b:1:0:0:0:a00:5')).toBe('10.0.0.5');
+    expect(embeddedIpv4('2002:c0a8:105::')).toBe('192.168.1.5');
+    expect(embeddedIpv4('::10.1.2.3')).toBe('10.1.2.3');
+    expect(embeddedIpv4('2001:0:4136:e378:8000:63bf:3fff:fdd2')).toBe('192.0.2.45');
+    for (const ordinary of ['::', '::1', 'fd12:3456::21', '2001:db8::1', '2001:4860:4860::8888', 'fe80::1']) {
+      expect(embeddedIpv4(ordinary), ordinary).toBeNull();
+    }
   });
 
   it('canonicalIp unifies spellings of the same address', () => {

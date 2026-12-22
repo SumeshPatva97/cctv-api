@@ -19,6 +19,11 @@ import { BlockList, isIP } from 'node:net';
  *      inside that range (e.g. "127.0.0.1/32" for local development). A wide entry such as
  *      "0.0.0.0/0" or "::/0" does NOT open them.
  *   5. Everything else must match an allowlist entry. An empty allowlist rejects everything.
+ *   6. IPv6 addresses that carry an IPv4 destination a translator or relay would deliver to —
+ *      NAT64 (64:ff9b::/96, 64:ff9b:1::/48), 6to4 (2002::/16), Teredo (2001::/32) and
+ *      IPv4-compatible (::/96) — must pass rules 3–5 BOTH as the IPv6 address and as the
+ *      embedded IPv4. So "64:ff9b::7f00:1" is loopback and "2002:a9fe:a9fe::" is the metadata
+ *      address, even under "::/0".
  */
 
 export type ResolvedAddress = { address: string; family: 4 | 6 };
@@ -127,6 +132,31 @@ export function canonicalIp(value: string): ResolvedAddress | null {
   return { address: formatIpv6(bytes), family: 6 };
 }
 
+/**
+ * The IPv4 destination an IPv6 address stands for when a NAT64/6to4/Teredo translator handles
+ * it, as a dotted quad; null for an ordinary IPv6 address. `address` is `canonicalIp` output.
+ */
+export function embeddedIpv4(address: string): string | null {
+  const bytes = parseIpv6(address);
+  if (!bytes) return null;
+  const quad = (offset: number): string =>
+    `${bytes[offset]}.${bytes[offset + 1]}.${bytes[offset + 2]}.${bytes[offset + 3]}`;
+  const zero = (from: number, to: number): boolean => bytes.subarray(from, to).every((byte) => byte === 0);
+  const starts = (...prefix: number[]): boolean => prefix.every((byte, index) => bytes[index] === byte);
+
+  // NAT64 well-known prefix 64:ff9b::/96 (RFC 6052) and local-use 64:ff9b:1::/48 (RFC 8215).
+  if (starts(0x00, 0x64, 0xff, 0x9b) && (zero(4, 12) || (bytes[4] === 0 && bytes[5] === 1))) return quad(12);
+  // 6to4 2002:V4ADDR::/48 (RFC 3056).
+  if (starts(0x20, 0x02)) return quad(2);
+  // Teredo 2001:0000::/32 (RFC 4380): the client's IPv4 is stored inverted in the last 4 bytes.
+  if (starts(0x20, 0x01, 0x00, 0x00)) {
+    return [12, 13, 14, 15].map((index) => (bytes[index] ?? 0) ^ 0xff).join('.');
+  }
+  // IPv4-compatible ::a.b.c.d (deprecated, RFC 4291) — but not "::" and "::1".
+  if (zero(0, 12) && !(zero(12, 15) && (bytes[15] ?? 0) <= 1)) return quad(12);
+  return null;
+}
+
 const systemResolver: HostResolver = async (hostname) => {
   const answers = await lookup(hostname, { all: true, verbatim: true });
   return answers.map((answer) => ({ address: answer.address, family: answer.family === 6 ? 6 : 4 }));
@@ -155,12 +185,20 @@ export function createTargetPolicy(options: TargetPolicyOptions): TargetPolicy {
     if (enclosing) insideExplicitOnly.addSubnet(base.address, bits, family);
   }
 
-  const addressAllowed = (candidate: ResolvedAddress): boolean => {
+  const passesRules = (candidate: ResolvedAddress): boolean => {
     const family: Family = candidate.family === 4 ? 'ipv4' : 'ipv6';
     if (never.check(candidate.address, family)) return false;
     if (explicitOnly.check(candidate.address, family))
       return insideExplicitOnly.check(candidate.address, family);
     return general.check(candidate.address, family);
+  };
+
+  const addressAllowed = (candidate: ResolvedAddress): boolean => {
+    if (!passesRules(candidate)) return false;
+    if (candidate.family === 4) return true;
+    // Rule 6: an IPv6 address a translator turns into IPv4 is also judged as that IPv4.
+    const embedded = embeddedIpv4(candidate.address);
+    return embedded === null || passesRules({ address: embedded, family: 4 });
   };
 
   async function check(rawHost: string): Promise<TargetDecision> {
