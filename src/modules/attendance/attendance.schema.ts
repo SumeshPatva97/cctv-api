@@ -1,6 +1,8 @@
 import {
   booleanQuerySchema,
+  dateOrDateTimeSchema as dateFilterSchema,
   idParams,
+  instantSchema,
   isoDateSchema,
   jsonObjectSchema,
   paginationQuerySchema,
@@ -13,25 +15,6 @@ import {
 import { BREAK_TYPES } from '../shifts/shifts.rules';
 
 // ───────────────────────── shared pieces ─────────────────────────
-
-/** ISO 8601 timestamp with offset, normalized to a UTC ISO string. */
-const instantSchema = z
-  .string()
-  .datetime({ offset: true })
-  .transform((value) => new Date(value).toISOString())
-  .openapi({ format: 'date-time', example: '2026-11-30T03:30:00.000Z' });
-
-/** `from` / `to`: a calendar date, or an ISO timestamp (taken as its date in the organization timezone). */
-const dateFilterSchema = z
-  .string()
-  .trim()
-  .refine(
-    (value) =>
-      isoDateSchema.safeParse(value).success ||
-      z.string().datetime({ offset: true }).safeParse(value).success,
-    'Must be a date (YYYY-MM-DD) or an ISO 8601 timestamp',
-  )
-  .openapi({ example: '2026-11-30' });
 
 const breakTypeSchema = z.enum(BREAK_TYPES);
 const sourceSchema = z.enum(['EMPLOYEE_MANUAL', 'ADMIN_MANUAL', 'SYSTEM']);

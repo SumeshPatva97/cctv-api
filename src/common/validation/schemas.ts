@@ -35,11 +35,27 @@ export const timezoneSchema = z
   .refine((value) => IANAZone.isValidZone(value), 'Must be a valid IANA time zone')
   .openapi({ example: 'Asia/Kolkata' });
 
+/**
+ * Dates and timestamps are accepted for these years only. Far outside them the local-time
+ * arithmetic stops being meaningful (year 0 and 1 cannot be shifted by a time-zone offset
+ * without leaving the range a timestamp can hold), and no attendance or HR record lives there.
+ */
+export const MIN_SUPPORTED_YEAR = 1900;
+export const MAX_SUPPORTED_YEAR = 2999;
+const SUPPORTED_RANGE_MESSAGE = `Must be between ${MIN_SUPPORTED_YEAR}-01-01 and ${MAX_SUPPORTED_YEAR}-12-31`;
+
+/** True when an ISO date or timestamp (both start with the four-digit year) is inside the supported years. */
+function isInSupportedYears(value: string): boolean {
+  const year = Number(value.slice(0, 4));
+  return year >= MIN_SUPPORTED_YEAR && year <= MAX_SUPPORTED_YEAR;
+}
+
 /** Calendar date `YYYY-MM-DD`. */
 export const isoDateSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Must be a date in YYYY-MM-DD format')
   .refine((value) => DateTime.fromISO(value, { zone: 'utc' }).isValid, 'Must be a valid calendar date')
+  .refine(isInSupportedYears, SUPPORTED_RANGE_MESSAGE)
   .openapi({ format: 'date', example: '2026-11-30' });
 
 /** Local wall-clock time `HH:mm`. */
@@ -52,8 +68,33 @@ export const localTimeSchema = z
 export const isoDateTimeSchema = z
   .string()
   .datetime({ offset: true })
+  .refine(isInSupportedYears, SUPPORTED_RANGE_MESSAGE)
   .transform((value) => new Date(value))
   .openapi({ format: 'date-time', example: '2026-11-30T08:30:00.000Z' });
+
+/** ISO 8601 timestamp with offset, normalized to a UTC ISO string. */
+export const instantSchema = z
+  .string()
+  .datetime({ offset: true })
+  .refine(isInSupportedYears, SUPPORTED_RANGE_MESSAGE)
+  .transform((value) => new Date(value).toISOString())
+  .openapi({ format: 'date-time', example: '2026-11-30T03:30:00.000Z' });
+
+/**
+ * A `from` / `to` filter: a calendar date (YYYY-MM-DD, taken in the organization timezone) or an
+ * ISO 8601 timestamp with offset. The value stays a string; each module resolves it.
+ */
+export const dateOrDateTimeSchema = z
+  .string()
+  .trim()
+  .refine(
+    (value) =>
+      (/^\d{4}-\d{2}-\d{2}$/.test(value) && DateTime.fromISO(value, { zone: 'utc' }).isValid) ||
+      z.string().datetime({ offset: true }).safeParse(value).success,
+    'Must be a date (YYYY-MM-DD) or an ISO 8601 timestamp',
+  )
+  .refine(isInSupportedYears, SUPPORTED_RANGE_MESSAGE)
+  .openapi({ example: '2026-11-30' });
 
 /** Response-side timestamp (ISO 8601 UTC string). */
 export const timestampSchema = z.string().datetime().openapi({ example: '2026-11-30T08:30:00.000Z' });

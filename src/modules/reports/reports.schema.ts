@@ -1,22 +1,11 @@
 import {
+  dateOrDateTimeSchema as dateFilterSchema,
   isoDateSchema,
   paginationQuerySchema,
   timestampSchema,
   uuidSchema,
   z,
 } from '../../common/validation';
-
-/** `from` / `to`: a calendar date, or an ISO timestamp (taken as its date in the organization timezone). */
-const dateFilterSchema = z
-  .string()
-  .trim()
-  .refine(
-    (value) =>
-      isoDateSchema.safeParse(value).success ||
-      z.string().datetime({ offset: true }).safeParse(value).success,
-    'Must be a date (YYYY-MM-DD) or an ISO 8601 timestamp',
-  )
-  .openapi({ example: '2026-11-30' });
 
 export const MAX_REPORT_DAYS = 92;
 export const MAX_EXPORT_ROWS = 50_000;
