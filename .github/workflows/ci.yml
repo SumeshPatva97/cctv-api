@@ -274,11 +274,44 @@ jobs:
             exit 1
           fi
 
+      # Both refusals must come from the configuration check (src/config/env.ts lists every
+      # problem as "  - NAME: reason"), not from a crash that merely exits non-zero.
       - name: Image refuses to boot with missing production secrets
         if: ${{ !cancelled() }}
         run: |
-          if docker run --rm --read-only -e NODE_ENV=production cctv-api:ci; then
+          if docker run --rm --read-only -e NODE_ENV=production cctv-api:ci > boot-empty.txt 2>&1; then
             echo "::error title=Image started without production configuration::exit code 0"
+            exit 1
+          fi
+          cat boot-empty.txt
+          for name in APP_ORIGIN DATABASE_URL AUTH_ACCESS_SECRET AUTH_REFRESH_SECRET ENCRYPTION_KEY_V1; do
+            if ! grep -q "^  - $name: " boot-empty.txt; then
+              echo "::error title=Image did not refuse the missing $name::$(tail -n 5 boot-empty.txt | cut -c1-200 | awk 'BEGIN{ORS="%0A"} {print}')"
+              exit 1
+            fi
+          done
+
+      # An otherwise complete production environment (throwaway values generated here, no
+      # database is contacted: the process stops at the configuration check). The one and only
+      # problem reported must be the missing TRUST_PROXY decision.
+      - name: Image refuses to boot until TRUST_PROXY is decided
+        if: ${{ !cancelled() }}
+        run: |
+          if docker run --rm --read-only \
+               -e NODE_ENV=production -e COOKIE_SECURE=true \
+               -e APP_ORIGIN=https://app.cctv.test \
+               -e DATABASE_URL=postgresql://cctv_app@127.0.0.1:5432/cctv_crm \
+               -e "AUTH_ACCESS_SECRET=$(openssl rand -hex 32)" \
+               -e "AUTH_REFRESH_SECRET=$(openssl rand -hex 32)" \
+               -e "ENCRYPTION_KEY_V1=$(openssl rand -base64 32)" \
+               cctv-api:ci > boot-no-trust-proxy.txt 2>&1; then
+            echo "::error title=Image started without TRUST_PROXY::exit code 0"
+            exit 1
+          fi
+          cat boot-no-trust-proxy.txt
+          found=$(grep '^  - ' boot-no-trust-proxy.txt | sort -u || true)
+          if [ "$(printf '%s\n' "$found" | wc -l)" != "1" ] || [[ "$found" != "  - TRUST_PROXY: "* ]]; then
+            echo "::error title=Expected exactly the TRUST_PROXY refusal::$(tail -n 8 boot-no-trust-proxy.txt | cut -c1-200 | awk 'BEGIN{ORS="%0A"} {print}')"
             exit 1
           fi
 
