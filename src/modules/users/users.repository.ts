@@ -11,6 +11,7 @@ export const userInclude = {
           id: true,
           key: true,
           name: true,
+          dataScope: true,
           rolePermissions: { select: { permission: { select: { key: true } } } },
         },
       },
@@ -53,6 +54,7 @@ export function findRoles(db: DbClient, organizationId: string, roleIds: string[
       id: true,
       key: true,
       name: true,
+      dataScope: true,
       rolePermissions: { select: { permission: { select: { key: true } } } },
     },
   });

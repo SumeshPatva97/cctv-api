@@ -2,7 +2,7 @@ import type { Prisma } from '@prisma/client';
 import { prisma, type DbClient } from '../db/prisma';
 import { SessionRevokedError, UnauthenticatedError } from '../errors';
 import { parseOrganizationSettings, type OrganizationSettings } from '../organization/settings';
-import type { DataScope } from './permissions';
+import { isPrivilegedRole, type DataScope } from './permissions';
 import type { Principal, PrincipalGrant } from './principal';
 import { verifyAccessToken } from './tokens';
 
@@ -22,6 +22,7 @@ const userAuthInclude = {
       lastName: true,
       departmentId: true,
       siteId: true,
+      status: true,
     },
   },
   userRoles: {
@@ -71,7 +72,18 @@ export function buildAuthContext(user: UserWithAuthRelations, sessionId: string)
     permissions: userRole.role.rolePermissions.map((rp) => rp.permission.key),
   }));
   const settings = parseOrganizationSettings(user.organization.settings);
-  const hasPrivilegedRole = user.userRoles.some((userRole) => userRole.role.isPrivileged);
+  // Privileged by what the role can do, not only by the flag its author chose.
+  const privilegedRoleIds = new Set(
+    user.userRoles
+      .filter((userRole) =>
+        isPrivilegedRole({
+          isPrivileged: userRole.role.isPrivileged,
+          permissions: userRole.role.rolePermissions.map((rp) => rp.permission.key),
+        }),
+      )
+      .map((userRole) => userRole.roleId),
+  );
+  const hasPrivilegedRole = privilegedRoleIds.size > 0;
 
   return {
     principal: {
@@ -79,6 +91,7 @@ export function buildAuthContext(user: UserWithAuthRelations, sessionId: string)
       organizationId: user.organizationId,
       sessionId,
       employeeId: user.employee?.id ?? null,
+      employeeStatus: user.employee?.status ?? null,
       grants,
     },
     user: {
@@ -101,7 +114,7 @@ export function buildAuthContext(user: UserWithAuthRelations, sessionId: string)
       name: userRole.role.name,
       siteId: userRole.siteId,
       dataScope: userRole.role.dataScope,
-      isPrivileged: userRole.role.isPrivileged,
+      isPrivileged: privilegedRoleIds.has(userRole.roleId),
     })),
     permissions: [...new Set(grants.flatMap((grant) => grant.permissions))].sort(),
     mfaEnrollmentRequired: settings.enforceMfaForPrivilegedRoles && hasPrivilegedRole && !user.mfaEnabled,

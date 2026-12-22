@@ -18,13 +18,17 @@ export const rooms = {
   camerasAll: (organizationId: string) => `org:${organizationId}:cameras:all`,
   /** Users with `cameras:read` limited to one site. */
   camerasSite: (organizationId: string, siteId: string) => `org:${organizationId}:site:${siteId}:cameras`,
-  /** Users holding `corrections:review` (payloads are hints; REST re-checks scope). */
+  /** Users with organization-wide `corrections:review` (ORGANIZATION data scope, no site). */
   correctionsReview: (organizationId: string) => `org:${organizationId}:corrections:review`,
+  /** Users with `corrections:review` limited to one site (ORGANIZATION data scope + site grant). */
+  correctionsReviewSite: (organizationId: string, siteId: string) =>
+    `org:${organizationId}:site:${siteId}:corrections:review`,
 } as const;
 
 /**
- * Rooms a principal belongs to. TEAM/SELF-scoped `attendance:read` grants get no attendance
- * room — emitters reach those users individually with `realtime.emitToUser`.
+ * Rooms a principal belongs to. A room only ever carries what every member may see through
+ * REST: TEAM/SELF-scoped `attendance:read` and `corrections:review` grants get no room —
+ * emitters reach those users individually with `realtime.emitToUser`.
  */
 export function roomsForPrincipal(principal: Principal): string[] {
   const org = principal.organizationId;
@@ -37,8 +41,11 @@ export function roomsForPrincipal(principal: Principal): string[] {
   for (const grant of grantsWith(principal, 'cameras:read')) {
     result.add(grant.siteId === null ? rooms.camerasAll(org) : rooms.camerasSite(org, grant.siteId));
   }
-  if (grantsWith(principal, 'corrections:review').length > 0) {
-    result.add(rooms.correctionsReview(org));
+  for (const grant of grantsWith(principal, 'corrections:review')) {
+    if (grant.dataScope !== 'ORGANIZATION') continue;
+    result.add(
+      grant.siteId === null ? rooms.correctionsReview(org) : rooms.correctionsReviewSite(org, grant.siteId),
+    );
   }
   return [...result];
 }

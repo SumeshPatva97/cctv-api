@@ -12,7 +12,8 @@ import { grantsWith, type Principal } from './principal';
  *   - ORGANIZATION + no site → every employee of the organization
  *   - ORGANIZATION + site    → employees whose siteId equals the grant's site
  *   - TEAM                   → own employee record, direct reports, and members of departments
- *                              the caller manages (intersected with the site if the grant has one)
+ *                              the caller manages (intersected with the site if the grant has one);
+ *                              only the own record once the caller's employee record is TERMINATED
  *   - SELF                   → own employee record
  *
  * Every returned filter is pinned to `principal.organizationId`, so composing it with other
@@ -42,13 +43,18 @@ export function employeeScopeWhere(
       }
       case 'TEAM': {
         if (principal.employeeId === null) break;
-        const team: Prisma.EmployeeWhereInput = {
-          OR: [
-            { id: principal.employeeId },
-            { managerId: principal.employeeId },
-            { department: { is: { managerEmployeeId: principal.employeeId } } },
-          ],
-        };
+        // Offboarding: the team belongs to the position, not to the login. Once the caller's own
+        // employee record is terminated, what is left of a TEAM scope is that record itself.
+        const team: Prisma.EmployeeWhereInput =
+          principal.employeeStatus === 'TERMINATED'
+            ? { id: principal.employeeId }
+            : {
+                OR: [
+                  { id: principal.employeeId },
+                  { managerId: principal.employeeId },
+                  { department: { is: { managerEmployeeId: principal.employeeId } } },
+                ],
+              };
         clauses.push(grant.siteId === null ? team : { AND: [team, { siteId: grant.siteId }] });
         break;
       }

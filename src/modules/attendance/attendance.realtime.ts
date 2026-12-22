@@ -11,24 +11,35 @@ import { currentState } from './attendance.service';
  * Fire-and-forget: a failure here is logged and can never fail or delay the request.
  */
 
-/** Users who see the employee through a TEAM-scoped `permission` grant: their manager and department manager. */
+/**
+ * Users who see the employee through a TEAM-scoped `permission` grant: their manager and the
+ * manager of their department — if that grant is not limited to another site.
+ */
 async function teamReaderUserIds(employeeId: string, permission: string): Promise<string[]> {
   const employee = await prisma.employee.findUnique({
     where: { id: employeeId },
     select: {
-      manager: { select: { userId: true } },
-      department: { select: { manager: { select: { userId: true } } } },
+      siteId: true,
+      manager: { select: { userId: true, status: true } },
+      department: { select: { manager: { select: { userId: true, status: true } } } },
     },
   });
-  const candidates = [employee?.manager?.userId, employee?.department?.manager?.userId].filter(
-    (id): id is string => typeof id === 'string',
-  );
+  // A terminated manager has no team any more (see employeeScopeWhere).
+  const candidates = [employee?.manager, employee?.department?.manager]
+    .filter((manager) => manager?.status !== 'TERMINATED')
+    .map((manager) => manager?.userId)
+    .filter((id): id is string => typeof id === 'string');
   if (candidates.length === 0) return [];
   const readers = await prisma.user.findMany({
     where: {
       id: { in: candidates },
       status: 'ACTIVE',
-      userRoles: { some: { role: { rolePermissions: { some: { permission: { key: permission } } } } } },
+      userRoles: {
+        some: {
+          OR: [{ siteId: null }, ...(employee?.siteId ? [{ siteId: employee.siteId }] : [])],
+          role: { dataScope: 'TEAM', rolePermissions: { some: { permission: { key: permission } } } },
+        },
+      },
     },
     select: { id: true },
   });
@@ -66,12 +77,28 @@ async function emitAttendanceUpdated(attendanceDayIds: readonly string[]): Promi
 async function emitCorrectionUpdated(correctionRequestId: string): Promise<void> {
   const request = await prisma.correctionRequest.findUnique({
     where: { id: correctionRequestId },
-    select: { id: true, organizationId: true, employeeId: true, status: true, requestedById: true },
+    select: {
+      id: true,
+      organizationId: true,
+      employeeId: true,
+      status: true,
+      requestedById: true,
+      employee: { select: { siteId: true } },
+    },
   });
   if (!request) return;
   const payload = { correctionRequestId: request.id, employeeId: request.employeeId, status: request.status };
-  realtime.emitToRoom(rooms.correctionsReview(request.organizationId), 'correction.updated', payload);
-  realtime.emitToUser(request.requestedById, 'correction.updated', payload);
+  // Reviewers are told only about requests they could open: organization-wide reviewers through
+  // their room, site reviewers through the room of the employee's site, TEAM reviewers one by one.
+  const targetRooms = [rooms.correctionsReview(request.organizationId)];
+  if (request.employee.siteId) {
+    targetRooms.push(rooms.correctionsReviewSite(request.organizationId, request.employee.siteId));
+  }
+  realtime.emitToRoom(targetRooms, 'correction.updated', payload);
+
+  const users = new Set(await teamReaderUserIds(request.employeeId, 'corrections:review'));
+  users.add(request.requestedById);
+  for (const userId of users) realtime.emitToUser(userId, 'correction.updated', payload);
 }
 
 const swallow = (what: string) => (error: unknown) =>

@@ -21,6 +21,12 @@ export type Principal = {
   sessionId: string;
   /** Linked employee record, if any (required for `attendance:self` features). */
   employeeId: string | null;
+  /**
+   * Status of the linked employee record. A TERMINATED record still identifies the caller (the
+   * "not your own attendance" rules keep applying) but no longer gives a TEAM scope: a manager
+   * who has left does not keep access to the team through a login that was not disabled yet.
+   */
+  employeeStatus?: 'ACTIVE' | 'INACTIVE' | 'TERMINATED' | null;
   grants: readonly PrincipalGrant[];
 };
 

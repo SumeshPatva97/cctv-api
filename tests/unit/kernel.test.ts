@@ -274,6 +274,7 @@ describe('realtime rooms', () => {
     expect(rooms.camerasAll('o')).toBe('org:o:cameras:all');
     expect(rooms.camerasSite('o', 's')).toBe('org:o:site:s:cameras');
     expect(rooms.correctionsReview('o')).toBe('org:o:corrections:review');
+    expect(rooms.correctionsReviewSite('o', 's')).toBe('org:o:site:s:corrections:review');
   });
 
   it('derives room membership from grants', () => {
@@ -281,7 +282,9 @@ describe('realtime rooms', () => {
       grant({ permissions: ['attendance:read'], dataScope: 'TEAM' }), // no attendance room
       grant({ permissions: ['attendance:read'], siteId: 'site-a' }),
       grant({ permissions: ['cameras:read'], siteId: 'site-b' }),
-      grant({ permissions: ['corrections:review'], dataScope: 'TEAM' }),
+      grant({ permissions: ['corrections:review'], dataScope: 'TEAM' }), // no corrections room
+      grant({ permissions: ['corrections:review'], dataScope: 'SELF', siteId: 'site-a' }),
+      grant({ permissions: ['corrections:review'], siteId: 'site-c' }),
     ]);
     expect(roomsForPrincipal(p).sort()).toEqual(
       [
@@ -289,6 +292,19 @@ describe('realtime rooms', () => {
         'session:session-1',
         'org:org-1:site:site-a:attendance',
         'org:org-1:site:site-b:cameras',
+        'org:org-1:site:site-c:corrections:review',
+      ].sort(),
+    );
+    // Only an ORGANIZATION-scoped grant without a site joins the organization-wide rooms.
+    const wide = principal([
+      grant({ permissions: ['attendance:read', 'corrections:review', 'cameras:read'] }),
+    ]);
+    expect(roomsForPrincipal(wide).sort()).toEqual(
+      [
+        'user:user-1',
+        'session:session-1',
+        'org:org-1:attendance:all',
+        'org:org-1:cameras:all',
         'org:org-1:corrections:review',
       ].sort(),
     );

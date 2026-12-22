@@ -1,9 +1,10 @@
 import type { Prisma } from '@prisma/client';
 import { audit } from '../../common/audit/audit';
 import { userAccessEvents } from '../../common/auth/access-events';
+import { exceedsCeiling, type RoleAccess } from '../../common/auth/ceiling';
 import { hashPassword } from '../../common/auth/password';
 import { SUPER_ADMIN_ROLE_KEY } from '../../common/auth/permissions';
-import { permissionsOf, type Principal } from '../../common/auth/principal';
+import type { Principal } from '../../common/auth/principal';
 import { revokeUserSessions } from '../../common/auth/sessions';
 import { isUniqueViolation, prisma, uniqueViolationFields, type DbClient } from '../../common/db/prisma';
 import { ConflictError, ForbiddenError, NotFoundError, UnprocessableError } from '../../common/errors';
@@ -46,24 +47,25 @@ export function toUserDto(user: UserRecord): UserDto {
 // `users:manage` must not be a path to privilege escalation: an ADMIN (who lacks
 // `roles:manage` / `settings:manage`) could otherwise grant SUPER_ADMIN to anyone or reset a
 // super admin's password. A caller may therefore only grant/revoke roles, and only manage
-// users, whose permissions are all contained in the caller's own organization-wide permissions.
+// users, whose access is contained in the caller's own — same permissions held
+// organization-wide, at a data scope that is at least as wide (see common/auth/ceiling.ts).
 
-function ceilingOf(principal: Principal): Set<string> {
-  return new Set(permissionsOf(principal, { organizationWide: true }));
-}
-
-function exceedsCeiling(principal: Principal, permissionKeys: Iterable<string>): boolean {
-  const ceiling = ceilingOf(principal);
-  for (const key of permissionKeys) if (!ceiling.has(key)) return true;
-  return false;
-}
-
-const permissionKeysOfUser = (user: UserRecord): string[] =>
-  user.userRoles.flatMap((userRole) => userRole.role.rolePermissions.map((rp) => rp.permission.key));
+const accessOf = (role: {
+  dataScope: RoleAccess['dataScope'];
+  rolePermissions: ReadonlyArray<{ permission: { key: string } }>;
+}): RoleAccess => ({
+  dataScope: role.dataScope,
+  permissions: role.rolePermissions.map((rp) => rp.permission.key),
+});
 
 function assertCanManageUser(principal: Principal, target: UserRecord): void {
   if (target.id === principal.userId) return;
-  if (exceedsCeiling(principal, permissionKeysOfUser(target))) {
+  if (
+    exceedsCeiling(
+      principal,
+      target.userRoles.map((userRole) => accessOf(userRole.role)),
+    )
+  ) {
     throw new ForbiddenError('You cannot manage a user who has more privileges than you');
   }
 }
@@ -102,12 +104,7 @@ async function resolveGrants(
 
 function assertCanAssign(principal: Principal, roles: Iterable<ResolvedRole>): void {
   for (const role of roles) {
-    if (
-      exceedsCeiling(
-        principal,
-        role.rolePermissions.map((rp) => rp.permission.key),
-      )
-    ) {
+    if (exceedsCeiling(principal, [accessOf(role)])) {
       throw new ForbiddenError(
         `You cannot grant or revoke the role "${role.name}" because it exceeds your own permissions`,
       );
@@ -267,6 +264,14 @@ export async function updateUser(
     await repository.lockOrganization(tx, organizationId);
     const before = await loadTarget(tx, principal, userId);
     assertCanManageUser(principal, before);
+
+    // Which employee a login acts as decides whose attendance `attendance:self` records and which
+    // record the "not your own" rules protect. Nobody re-points their own login.
+    if (isSelf && body.employeeId !== undefined && body.employeeId !== (before.employee?.id ?? null)) {
+      throw new ForbiddenError(
+        'You cannot change the employee record your own login is linked to; ask another administrator',
+      );
+    }
 
     const wasActiveSuperAdmin = before.status === 'ACTIVE' && hasSuperAdminGrant(before, true);
     const statusChanged = body.status !== undefined && body.status !== before.status;

@@ -316,6 +316,15 @@ export async function updateEmployee(
       await assertReferences(tx, organizationId, body);
       if (body.managerId) await assertNoReportingCycle(tx, before.id, body.managerId);
 
+      // Which employee a login acts as decides whose attendance it records and which record the
+      // "not your own attendance" rules protect. Nobody links, re-points or unlinks their own login.
+      const linkChanges = body.userId !== undefined && body.userId !== before.userId;
+      if (linkChanges && (before.userId === principal.userId || body.userId === principal.userId)) {
+        throw new ForbiddenError(
+          'You cannot change the employee record your own login is linked to; ask another administrator',
+        );
+      }
+
       if (body.userId && body.userId !== before.userId) {
         const linked = await tx.employee.findFirst({ where: { userId: body.userId }, select: { id: true } });
         if (linked) {

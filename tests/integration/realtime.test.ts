@@ -172,16 +172,13 @@ describe('server-assigned rooms', () => {
       ].sort(),
     );
 
-    // Manager: TEAM-scoped attendance:read → no attendance room, but reviews corrections.
+    // Manager: TEAM-scoped attendance:read and corrections:review → no shared room at all; the
+    // hints about the team arrive in the personal room.
     const manager = await createUserWithRole(org, 'MANAGER');
     await createEmployee(orgId, { userId: manager.id });
     const managerSocket = await join(manager);
     expect(managerSocket.rooms).toEqual(
-      [
-        rooms.user(manager.id),
-        rooms.session(managerSocket.client.sessionId!),
-        rooms.correctionsReview(orgId),
-      ].sort(),
+      [rooms.user(manager.id), rooms.session(managerSocket.client.sessionId!)].sort(),
     );
 
     // Employee: nothing but their own rooms.
