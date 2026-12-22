@@ -15,7 +15,19 @@ export async function truncateAllTables(): Promise<void> {
     tableList = tables.map((table) => `"${table.tablename}"`).join(', ');
   }
   if (tableList.length === 0) return;
-  await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${tableList} RESTART IDENTITY CASCADE`);
+  // A write that the previous test left running in the background (a session touch, an audit row)
+  // can deadlock with TRUNCATE's table locks. PostgreSQL then aborts one of the two; when it picks
+  // the TRUNCATE, run it again — the other statement has finished by then.
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await prisma.$executeRawUnsafe(`TRUNCATE TABLE ${tableList} RESTART IDENTITY CASCADE`);
+      return;
+    } catch (error) {
+      const deadlock = error instanceof Error && error.message.includes('40P01');
+      if (!deadlock || attempt >= 5) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 50 * attempt));
+    }
+  }
 }
 
 /** Audit rows of an organization, oldest first. */
